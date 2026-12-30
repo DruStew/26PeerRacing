@@ -53,7 +53,24 @@ export default async function AdminFinancePage() {
 
       <section className="mt-10">
         <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Headline Metrics</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 rounded-xl border-2 border-[#E87722]/30 bg-[#fff8f3] p-6">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#E87722]">Given back to runners</p>
+          <p className="font-display mt-2 text-4xl font-bold tabular-nums text-[#1E3A5F]">
+            {formatUsdFromCents(lifetime.runnerPayoutCents + lifetime.prizeValueCents)}
+          </p>
+          <p className="mt-2 text-sm text-[#1E3A5F]/75">
+            {formatUsdFromCents(lifetime.runnerPayoutCents)} in cash and{" "}
+            {formatUsdFromCents(lifetime.prizeValueCents)} in prizes ({lifetime.prizesAwarded.toLocaleString()} won,
+            at retail value)
+          </p>
+          <p className="mt-1 text-sm text-[#1E3A5F]/70">
+            YTD:{" "}
+            <span className="font-semibold tabular-nums">
+              {formatUsdFromCents(ytd.runnerPayoutCents + ytd.prizeValueCents)}
+            </span>
+          </p>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             label="Checks paid out"
             lifetime={lifetime.checksPaid.toLocaleString()}
@@ -61,10 +78,16 @@ export default async function AdminFinancePage() {
             hint="Each paying division or incentive line on published results"
           />
           <StatCard
-            label="Paid to runners"
+            label="Cash paid to runners"
             lifetime={formatUsdFromCents(lifetime.runnerPayoutCents)}
             ytd={formatUsdFromCents(ytd.runnerPayoutCents)}
             hint="Main division + incentive payouts from published results"
+          />
+          <StatCard
+            label="Prizes to runners"
+            lifetime={formatUsdFromCents(lifetime.prizeValueCents)}
+            ytd={formatUsdFromCents(ytd.prizeValueCents)}
+            hint="Retail value of prizes won; unclaimed prizes are not counted"
           />
           <StatCard
             label="Promoter earnings"
@@ -93,7 +116,8 @@ export default async function AdminFinancePage() {
                 ["Processing fees", lifetime.processingFeeCents, ytd.processingFeeCents, true],
                 ["Shootout fund held", lifetime.shootoutFundCents, ytd.shootoutFundCents, true],
                 ["PR holding", lifetime.prHoldingCents, ytd.prHoldingCents, true],
-                ["Paid to runners", lifetime.runnerPayoutCents, ytd.runnerPayoutCents, true],
+                ["Cash paid to runners", lifetime.runnerPayoutCents, ytd.runnerPayoutCents, true],
+                ["Prize value to runners", lifetime.prizeValueCents, ytd.prizeValueCents, true],
                 ["Promoter earnings", lifetime.promoterEarningsCents, ytd.promoterEarningsCents, true],
                 ["Peer Racing org share", lifetime.peerRacingOrgCents, ytd.peerRacingOrgCents, true],
               ].map(([label, life, year, isMoney]) => (
@@ -130,6 +154,7 @@ export default async function AdminFinancePage() {
                   <th className="px-4 py-3 font-semibold">Published</th>
                   <th className="px-4 py-3 font-semibold text-right">Checks</th>
                   <th className="px-4 py-3 font-semibold text-right">Runners</th>
+                  <th className="px-4 py-3 font-semibold text-right">Prizes</th>
                   <th className="px-4 py-3 font-semibold text-right">Promoter</th>
                   <th className="px-4 py-3 font-semibold text-right">PR org</th>
                   <th className="px-4 py-3 font-semibold text-right">Gross pot</th>
@@ -151,6 +176,9 @@ export default async function AdminFinancePage() {
                     <td className="px-4 py-3 text-right tabular-nums">{row.checksPaid}</td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {formatUsdFromCents(row.runnerPayoutCents)}
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums">
+                      {formatUsdFromCents(row.prizeValueCents)}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {formatUsdFromCents(row.producerCents)}

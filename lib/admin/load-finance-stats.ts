@@ -5,6 +5,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export type FinancePeriodStats = {
   checksPaid: number;
   runnerPayoutCents: number;
+  /** Retail value of prizes won, kept apart from cash. */
+  prizeValueCents: number;
+  prizesAwarded: number;
   promoterEarningsCents: number;
   peerRacingOrgCents: number;
   grossPotCents: number;
@@ -23,6 +26,7 @@ export type FinanceDashboardStats = {
     publishedAt: string;
     checksPaid: number;
     runnerPayoutCents: number;
+    prizeValueCents: number;
     producerCents: number;
     peerRacingOrgCents: number;
     grossPotCents: number;
@@ -43,12 +47,16 @@ type SnapshotRow = {
   racers_pot_cents: number;
   total_runner_payout_cents: number;
   checks_paid_count: number;
+  prizes_awarded_count?: number | null;
+  prize_value_cents?: number | null;
 };
 
 function emptyPeriod(): FinancePeriodStats {
   return {
     checksPaid: 0,
     runnerPayoutCents: 0,
+    prizeValueCents: 0,
+    prizesAwarded: 0,
     promoterEarningsCents: 0,
     peerRacingOrgCents: 0,
     grossPotCents: 0,
@@ -62,6 +70,8 @@ function emptyPeriod(): FinancePeriodStats {
 function addSnapshot(target: FinancePeriodStats, row: SnapshotRow) {
   target.checksPaid += row.checks_paid_count;
   target.runnerPayoutCents += Number(row.total_runner_payout_cents);
+  target.prizeValueCents += Number(row.prize_value_cents ?? 0);
+  target.prizesAwarded += Number(row.prizes_awarded_count ?? 0);
   target.promoterEarningsCents += Number(row.producer_cents);
   target.peerRacingOrgCents += Number(row.peer_racing_org_cents);
   target.grossPotCents += Number(row.gross_pot_cents);
@@ -120,6 +130,7 @@ export async function loadFinanceDashboardStats(
     publishedAt: row.published_at,
     checksPaid: row.checks_paid_count,
     runnerPayoutCents: Number(row.total_runner_payout_cents),
+    prizeValueCents: Number(row.prize_value_cents ?? 0),
     producerCents: Number(row.producer_cents),
     peerRacingOrgCents: Number(row.peer_racing_org_cents),
     grossPotCents: Number(row.gross_pot_cents),

@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { loadPrizeAwardsForDistance, type PrizeAward } from "@/lib/prizes/awards";
+
 /**
  * Public, official race results for a single distance — built entirely from the
  * results rows the producer published (never recomputed). Shows the world the
@@ -25,6 +27,7 @@ export type PublicFinisher = {
   militaryIncentiveDivision: string | null;
   militaryIncentivePlace: number | null;
   militaryIncentivePayoutCents: number;
+  prizes: PrizeAward[];
 };
 
 export type PublicDivision = {
@@ -56,6 +59,8 @@ export type PublicResults = {
   totalFinishers: number;
   totalPayoutCents: number;
   checksPaid: number;
+  prizesWon: number;
+  prizeValueCents: number;
   minHours: number;
   maxHours: number;
 };
@@ -83,7 +88,7 @@ const RESULT_COLUMNS =
   "female_incentive_division,female_incentive_place,female_incentive_payout_cents," +
   "military_incentive_division,military_incentive_place,military_incentive_payout_cents";
 
-function toFinisher(row: ResultRow): PublicFinisher {
+function toFinisher(row: ResultRow, prizes: PrizeAward[]): PublicFinisher {
   return {
     id: row.id,
     bib: row.bib,
@@ -100,6 +105,7 @@ function toFinisher(row: ResultRow): PublicFinisher {
     militaryIncentiveDivision: row.military_incentive_division,
     militaryIncentivePlace: row.military_incentive_place,
     militaryIncentivePayoutCents: row.military_incentive_payout_cents ?? 0,
+    prizes,
   };
 }
 
@@ -147,7 +153,13 @@ export async function loadPublicResults(
   const rows = (data ?? []) as unknown as ResultRow[];
   if (rows.length === 0) return null;
 
-  const finishers = rows.map(toFinisher);
+  const awards = await loadPrizeAwardsForDistance(supabase, distanceId);
+  const finishers = rows.map((row) =>
+    toFinisher(
+      row,
+      awards.filter((a) => a.resultId === row.id),
+    ),
+  );
 
   // Main divisions, ordered by the fastest band first.
   const byDivision = new Map<string, PublicFinisher[]>();
@@ -234,6 +246,8 @@ export async function loadPublicResults(
     totalFinishers: finishers.length,
     totalPayoutCents,
     checksPaid,
+    prizesWon: awards.length,
+    prizeValueCents: awards.reduce((s, a) => s + a.valueCents, 0),
     minHours,
     maxHours,
   };

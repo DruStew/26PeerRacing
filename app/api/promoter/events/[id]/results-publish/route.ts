@@ -338,6 +338,31 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     }
   }
 
+  // Prizes: tie each one to the result that won it. Old awards went with the old results.
+  const prizeRows = comp.prizes.flatMap(({ prize, winner }) => {
+    const f = winner ? finisherByAlgoId.get(winner.id) : undefined;
+    const resultId = f ? resultIdByEntryId.get(f.entryId) : undefined;
+    if (!resultId) return [];
+    return [
+      {
+        event_id: eventId,
+        distance_id: distanceId,
+        result_id: resultId,
+        team: prize.team,
+        place: prize.place,
+        item: prize.item,
+        value_cents: prize.value_cents,
+      },
+    ];
+  });
+  const prizeValueCents = prizeRows.reduce((sum, p) => sum + p.value_cents, 0);
+  if (prizeRows.length > 0) {
+    const { error: prizeErr } = await service.from("prize_awards").insert(prizeRows);
+    if (prizeErr) {
+      return NextResponse.json({ ok: false, error: `Prize awards: ${prizeErr.message}` }, { status: 500 });
+    }
+  }
+
   await service.from("distances").update({ results_published_at: publishedAt }).eq("id", distanceId);
 
   // Credit each racer's net winnings (division + incentives) to their wallet.
@@ -409,6 +434,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       racers_pot_cents: comp.racersPotCents,
       total_runner_payout_cents: totalRunnerPayoutCents,
       checks_paid_count: checksPaidCount,
+      payout_format: comp.payoutFormat,
+      prizes_awarded_count: prizeRows.length,
+      prize_value_cents: prizeValueCents,
     },
     { onConflict: "distance_id" },
   );
@@ -449,6 +477,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       racersPaid: credited.racersPaid,
       walletCreditedCents: credited.totalCents,
       promoterCreditedCents,
+      prizesAwarded: prizeRows.length,
+      prizeValueCents,
     },
   });
 }

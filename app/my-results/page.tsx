@@ -61,8 +61,8 @@ export default async function MyResultsPage() {
           My Results
         </h1>
         <p className="mt-3 max-w-2xl text-pretty text-[#1E3A5F]/75">
-          Every race you&apos;ve finished, the division you earned, where you placed, and the money you
-          won. Badges land in your trophy case the moment a producer publishes results.
+          Every race you&apos;ve finished, the team you landed on, where you placed, and the money
+          and prizes you won. Badges land in your trophy case the moment a producer publishes results.
         </p>
 
         {results.length === 0 ? (
@@ -190,9 +190,14 @@ export default async function MyResultsPage() {
                             <p className="font-display text-xl font-bold text-[#E87722]">
                               {formatUsd(moneyWon)}
                             </p>
-                          ) : (
+                          ) : r.prizes.length === 0 ? (
                             <p className="text-sm text-[#1E3A5F]/45">No payout</p>
-                          )}
+                          ) : null}
+                          {r.prizes.map((p) => (
+                            <p key={p.id} className="break-words text-sm font-semibold text-[#1E3A5F] sm:max-w-48">
+                              Won {p.item}
+                            </p>
+                          ))}
                           <span className="mt-1 inline-flex items-center text-sm font-semibold text-[#E87722] group-hover:underline">
                             View result →
                           </span>

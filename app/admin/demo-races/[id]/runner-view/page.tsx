@@ -350,9 +350,14 @@ export default async function DemoRunnerViewPage({
                         <p className="font-display text-xl font-bold text-[#E87722]">
                           {formatUsd(moneyWon)}
                         </p>
-                      ) : (
+                      ) : r.prizes.length === 0 ? (
                         <p className="text-sm text-[#1E3A5F]/45">No payout</p>
-                      )}
+                      ) : null}
+                      {r.prizes.map((p) => (
+                        <p key={p.id} className="break-words text-sm font-semibold text-[#1E3A5F] sm:max-w-48">
+                          Won {p.item}
+                        </p>
+                      ))}
                     </div>
                   </li>
                 );

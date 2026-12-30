@@ -36,6 +36,15 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E87722]">Total payout</p>
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{formatUsd(r.totalPayoutCents)}</p>
           </div>
+          {r.prizesWon > 0 ? (
+            <div className="rounded-lg border border-[#E87722]/30 bg-[#E87722]/5 px-3 py-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E87722]">Prizes won</p>
+              <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{formatUsd(r.prizeValueCents)}</p>
+              <p className="text-xs text-[#1E3A5F]/60">
+                {r.prizesWon} {r.prizesWon === 1 ? "prize" : "prizes"}, retail value
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <PublicTimeline results={r} />
@@ -70,6 +79,8 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
           </div>
         </section>
       ) : null}
+
+      {r.prizesWon > 0 ? <PrizeWinners divisions={r.divisions} /> : null}
 
       {/* main divisions */}
       <section className="space-y-4">
@@ -130,6 +141,40 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
 
       <FullFinisherList results={r} />
     </div>
+  );
+}
+
+/** Who won what, team by team. */
+function PrizeWinners({ divisions }: { divisions: PublicDivision[] }) {
+  const teams = divisions.filter((d) => d.runners.some((f) => f.prizes.length > 0));
+  return (
+    <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
+      <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Prize Winners</h2>
+      <div className="mt-4 grid gap-6 sm:grid-cols-2">
+        {teams.map((d) => (
+          <div key={d.division}>
+            <p className="font-semibold" style={{ color: DIVISION_COLORS[d.division]?.dark }}>
+              {d.division} Team
+            </p>
+            <ul className="mt-1 divide-y divide-[#1E3A5F]/10 text-sm">
+              {d.runners.flatMap((f) =>
+                f.prizes.map((p) => (
+                  <li key={p.id} className="flex justify-between gap-4 py-2">
+                    <span className="min-w-0 text-[#1E3A5F]">
+                      <span className="font-semibold">{ordinal(p.place)}</span> {f.firstName} {f.lastName}
+                      <span className="block break-words text-[#1E3A5F]/70">{p.item}</span>
+                    </span>
+                    <span className="shrink-0 font-semibold tabular-nums text-[#1E3A5F]">
+                      {formatUsd(p.valueCents)}
+                    </span>
+                  </li>
+                )),
+              )}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

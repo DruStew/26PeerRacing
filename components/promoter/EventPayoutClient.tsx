@@ -2,47 +2,22 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-/** Allow typing whole-dollar amounts naturally (e.g. 100 → $100) without per-keystroke reformatting. */
-function sanitizeDollarInput(raw: string): string {
-  const s = raw.replace(/[$,\s]/g, "").replace(/[^\d.]/g, "");
-  if (s === "") return "";
-  const firstDot = s.indexOf(".");
-  if (firstDot === -1) return s;
-  const intPart = s.slice(0, firstDot).replace(/\./g, "");
-  let decPart = s.slice(firstDot + 1).replace(/\./g, "");
-  decPart = decPart.slice(0, 2);
-  if (decPart.length > 0) return `${intPart}.${decPart}`;
-  return `${intPart}.`;
-}
-
-function parseDollarStringToCents(s: string): number {
-  const t = s.trim();
-  if (t === "" || t === ".") return 0;
-  const n = parseFloat(t);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.round(n * 100);
-}
-
-function centsToDollarInputString(cents: number): string {
-  if (cents <= 0) return "";
-  const d = cents / 100;
-  if (Number.isInteger(d)) return String(d);
-  return d.toFixed(2);
-}
-
+import { PayoutFormatPicker } from "@/components/promoter/PayoutFormatPicker";
+import { PrizeListEditor } from "@/components/promoter/PrizeListEditor";
+import { DollarField, fmtUsd, inputClass } from "@/components/promoter/payout-fields";
 import {
   calculateEventPayout,
   defaultDistancePayoutSettings,
   entryCountToBracket,
+  parsePayoutFormat,
+  PAYOUT_FORMAT_NAMES,
   PAYOUT_BRACKET_ORDER,
   PAYOUT_SCHEDULE,
 } from "@/lib/payout";
 import { calculateNumDivisions, calculateNumPayoutSlots } from "@/lib/algorithm";
+import type { PayoutFormat } from "@/lib/payout/formats";
+import type { PrizeListItem } from "@/lib/prizes/types";
 import type { DistancePayoutSettingsRow, PayoutBracketId, PayoutCalculationInput } from "@/lib/payout/types";
-
-function fmtUsd(cents: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
-}
 
 /** Ledger / running-balance amounts; negative cents render in red (real shortfall until entries catch up). */
 function LedgerDd({ cents }: { cents: number }) {
@@ -100,6 +75,9 @@ type FormState = {
   eliteDivisionIndex: number;
   scheduleMode: "auto" | "manual";
   manualBracket: PayoutBracketId;
+  payoutFormat: PayoutFormat;
+  entryFeeTopUp: boolean;
+  prizes: PrizeListItem[];
 };
 
 function rowToForm(
@@ -139,6 +117,9 @@ function rowToForm(
           eliteDivisionIndex,
           scheduleMode: row.schedule_mode,
           manualBracket: (row.manual_bracket as PayoutBracketId) ?? "91-120",
+          payoutFormat: parsePayoutFormat(row.payout_format),
+          entryFeeTopUp: row.entry_fee_top_up === true,
+          prizes: Array.isArray(row.prizes) ? row.prizes : [],
         };
       })()
     : {
@@ -162,6 +143,9 @@ function rowToForm(
         eliteDivisionIndex: 0,
         scheduleMode: "auto" as const,
         manualBracket: "91-120",
+        payoutFormat: d.payout_format,
+        entryFeeTopUp: d.entry_fee_top_up,
+        prizes: d.prizes,
       };
   return r as FormState;
 }
@@ -201,11 +185,10 @@ function formToInput(
     manualBracket: f.scheduleMode === "manual" ? f.manualBracket : undefined,
     placesToPay: SCHEDULE_PLACES_TO_PAY,
     divisionLabels: divisionLabelsForCount(f.divisionCount),
+    payoutFormat: f.payoutFormat,
+    entryFeeTopUp: f.entryFeeTopUp,
   };
 }
-
-const inputClass =
-  "mt-1 w-full rounded-lg border border-[#1E3A5F]/20 bg-white px-3 py-2 text-sm text-[#1E3A5F] focus:border-[#E87722] focus:outline-none focus:ring-2 focus:ring-[#E87722]/25";
 
 /**
  * Division count picker (1–5). A native <select> instead of a number input:
@@ -279,66 +262,6 @@ function PercentField({
         >
           %
         </span>
-      </div>
-    </label>
-  );
-}
-
-function DollarField({
-  label,
-  hint,
-  cents,
-  onChangeCents,
-  disabled,
-}: {
-  label: string;
-  hint?: string;
-  cents: number;
-  onChangeCents: (n: number) => void;
-  disabled?: boolean;
-}) {
-  const [focused, setFocused] = useState(false);
-  const [draft, setDraft] = useState("");
-
-  const displayValue = focused ? draft : centsToDollarInputString(cents);
-
-  return (
-    <label className={`block text-sm font-medium text-[#1E3A5F] ${disabled ? "opacity-70" : ""}`}>
-      {label}
-      {hint ? <span className="mt-0.5 block text-xs font-normal text-[#1E3A5F]/60">{hint}</span> : null}
-      <div className="relative mt-1">
-        <span
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[#1E3A5F]/50"
-          aria-hidden
-        >
-          $
-        </span>
-        <input
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          disabled={disabled}
-          className={`${inputClass} pl-8 tabular-nums`}
-          value={displayValue}
-          onFocus={() => {
-            setFocused(true);
-            setDraft(centsToDollarInputString(cents));
-          }}
-          onBlur={() => {
-            setFocused(false);
-            setDraft((d) => {
-              const centsVal = parseDollarStringToCents(d);
-              // Never call parent setState inside another component's setState updater — it can run during render.
-              queueMicrotask(() => onChangeCents(centsVal));
-              return "";
-            });
-          }}
-          onChange={(e) => {
-            const next = sanitizeDollarInput(e.target.value);
-            setDraft(next);
-            onChangeCents(parseDollarStringToCents(next));
-          }}
-        />
       </div>
     </label>
   );
@@ -429,6 +352,16 @@ export function EventPayoutClient({
     [form, femaleEntryCount, militaryEntryCount],
   );
 
+  /** Both cash formats on the same inputs, so the producer can compare before choosing. */
+  const comparison = useMemo(() => {
+    if (!form) return null;
+    const input = formToInput(form, { femaleEntryCount, militaryEntryCount });
+    return {
+      even: calculateEventPayout({ ...input, payoutFormat: "even" }),
+      teamSize: calculateEventPayout({ ...input, payoutFormat: "team_size" }),
+    };
+  }, [form, femaleEntryCount, militaryEntryCount]);
+
   /** Marketing headline number: every place that pays a check, across main divisions and both incentive pools. */
   const checksPaidCount = useMemo(() => {
     if (!result) return 0;
@@ -510,6 +443,9 @@ export function EventPayoutClient({
           division_labels: divisionLabelsForCount(form.divisionCount),
           entry_count_override,
           entry_fee_cents_override,
+          payout_format: form.payoutFormat,
+          entry_fee_top_up: form.entryFeeTopUp,
+          prizes: form.prizes,
         }),
       });
       const json = (await res.json()) as { ok?: boolean; error?: string };
@@ -620,6 +556,29 @@ export function EventPayoutClient({
         ) : null}
       </div>
 
+      {comparison ? (
+        <PayoutFormatPicker
+          format={form.payoutFormat}
+          onChange={(payoutFormat) => setForm((f) => (f ? { ...f, payoutFormat } : f))}
+          even={comparison.even}
+          teamSize={comparison.teamSize}
+          addOnTeam={DIVISION_NAMES[form.eliteDivisionIndex]}
+          entryCount={form.entryCount}
+          entryFeeCents={form.entryFeeCents}
+          entryFeeTopUp={form.entryFeeTopUp}
+          onChangeEntryFeeTopUp={(entryFeeTopUp) => setForm((f) => (f ? { ...f, entryFeeTopUp } : f))}
+          prizes={form.prizes}
+        />
+      ) : null}
+
+      <PrizeListEditor
+        key={selectedDistanceId}
+        prizes={form.prizes}
+        teams={divisionLabelsForCount(form.divisionCount)}
+        required={form.payoutFormat === "prizes"}
+        onChange={(prizes) => setForm((f) => (f ? { ...f, prizes } : f))}
+      />
+
       <div className="grid gap-10 lg:grid-cols-2">
       <div className="space-y-6">
         <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
@@ -725,15 +684,18 @@ export function EventPayoutClient({
         <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Payout Schedule</h2>
           <p className="mt-1 text-xs text-[#1E3A5F]/65">
-            Choose divisions, which PR payout column applies, optional extra on a division, and female/military incentives.
-            True added money is set in Fees &amp; splits above.
+            {form.payoutFormat === "prizes"
+              ? "This race pays prizes only, so there is no cash schedule to set. Choose how many teams the field splits into."
+              : "Choose divisions, which PR payout column applies, optional extra on a division, and female/military incentives. True added money is set in Fees & Splits above."}
           </p>
 
           <h3 className="mt-6 text-sm font-semibold text-[#1E3A5F]">Peer Teams (Divisions) & Places Paid</h3>
-          <p className="mt-1 text-xs text-[#1E3A5F]/65">
-            Choose how many Peer Racing divisions (teams) receive payouts. Next, pick the payout schedule column; place
-            weights follow that column.
-          </p>
+          {form.payoutFormat === "even" ? (
+            <p className="mt-1 text-xs text-[#1E3A5F]/65">
+              Choose how many Peer Racing divisions (teams) receive payouts. Next, pick the payout schedule column; place
+              weights follow that column.
+            </p>
+          ) : null}
           <div className="mt-3 max-w-xs">
             <DivisionCountSelect
               label="Divisions to pay"
@@ -742,6 +704,8 @@ export function EventPayoutClient({
             />
           </div>
 
+          {form.payoutFormat !== "prizes" ? (
+          <>
           {algorithmSuggestion ? (
             <div className="mt-4 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] px-4 py-3">
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">
@@ -776,6 +740,8 @@ export function EventPayoutClient({
             </div>
           ) : null}
 
+          {form.payoutFormat === "even" ? (
+          <>
           <h3 className="mt-8 text-sm font-semibold text-[#1E3A5F]">Peer Racing Advised Payout Schedules</h3>
           <p className="mt-1 text-xs text-[#1E3A5F]/65">
             The PR payout spreadsheet uses bands like &lt;10, 11–20, 21–40, and so on. Pick how the calculator selects
@@ -820,6 +786,13 @@ export function EventPayoutClient({
               </label>
             )}
           </div>
+
+          </>
+          ) : (
+            <p className="mt-8 text-sm text-[#1E3A5F]/75">
+              Team Size Payouts sets the paid places for you: about 25% of each team, once the finish times are in.
+            </p>
+          )}
 
           <div className="mt-8 rounded-r-lg border border-[#E87722]/25 border-l-4 border-l-[#E87722] bg-[#fff9f5] px-4 py-4 sm:px-5">
             <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
@@ -1038,6 +1011,8 @@ export function EventPayoutClient({
               )}
             </div>
           </div>
+          </>
+          ) : null}
         </section>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -1060,7 +1035,8 @@ export function EventPayoutClient({
             <div className="rounded-xl border border-[#1E3A5F]/10 bg-[#fafbfc] p-6">
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#1E3A5F]/55">Live calculation</p>
               <p className="mt-1 text-sm text-[#1E3A5F]/75">
-                Bracket used: <span className="font-semibold text-[#1E3A5F]">{bracketOptionLabel(result.bracketUsed)}</span>
+                Format: <span className="font-semibold text-[#1E3A5F]">{PAYOUT_FORMAT_NAMES[result.payoutFormat]}</span>
+                {result.payoutFormat === "even" ? <> · {bracketOptionLabel(result.bracketUsed)}</> : null}
               </p>
               <dl className="mt-4 space-y-2 text-sm text-[#1E3A5F]">
                 <div className="flex justify-between gap-4">
@@ -1149,7 +1125,7 @@ export function EventPayoutClient({
               ) : null}
             </div>
 
-            {result.divisions.map((d) => (
+            {(result.payoutFormat === "prizes" ? [] : result.divisions).map((d) => (
               <div key={d.index} className="rounded-xl border border-[#1E3A5F]/10 bg-white p-5 shadow-sm">
                 <p className="font-display text-base font-semibold text-[#1E3A5F]">{d.label}</p>
                 <p className="mt-1 text-xs text-[#1E3A5F]/60">

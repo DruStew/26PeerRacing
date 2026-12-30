@@ -18,6 +18,8 @@ import {
   type FinisherInput,
 } from "@/lib/results-console/compute";
 import { formatMs } from "@/lib/results-import/parse";
+import { PAYOUT_FORMAT_NAMES } from "@/lib/payout/formats";
+import { PrizeWinnersPanel } from "@/components/promoter/PrizeWinnersPanel";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { DivisionBadge, DIVISION_COLORS } from "@/components/results/DivisionBadge";
 
@@ -215,6 +217,8 @@ export function ResultsConsoleClient({
           racersPaid?: number;
           walletCreditedCents?: number;
           promoterCreditedCents?: number;
+          prizesAwarded?: number;
+          prizeValueCents?: number;
         };
       };
       if (!res.ok || !json.ok) {
@@ -245,9 +249,15 @@ export function ResultsConsoleClient({
           s && (s.promoterCreditedCents ?? 0) > 0
             ? ` ${fmtUsd(s.promoterCreditedCents ?? 0)} in event earnings credited to your wallet.`
             : "";
+        const prizeNote =
+          s && (s.prizesAwarded ?? 0) > 0
+            ? ` ${s.prizesAwarded} prize${s.prizesAwarded === 1 ? "" : "s"} worth ${fmtUsd(
+                s.prizeValueCents ?? 0,
+              )} matched to runners.`
+            : "";
         setPublishNotice(
           s
-            ? `Published — ${s.resultsWritten} results written, ${s.badgesAwarded} badges awarded.${walletNote}${promoterNote}`
+            ? `Published — ${s.resultsWritten} results written, ${s.badgesAwarded} badges awarded.${walletNote}${prizeNote}${promoterNote}`
             : "Published.",
         );
       } else {
@@ -505,6 +515,10 @@ export function ResultsConsoleClient({
               </div>
             </div>
 
+            <p className="mt-4 text-sm text-[#1E3A5F]/75">
+              Payout format: <span className="font-semibold text-[#1E3A5F]">{PAYOUT_FORMAT_NAMES[comp.payoutFormat]}</span>
+            </p>
+
             <DivisionTimeline comp={comp} />
 
             {comp.warnings.length > 0 ? (
@@ -515,6 +529,13 @@ export function ResultsConsoleClient({
               </ul>
             ) : null}
           </section>
+
+          <PrizeWinnersPanel
+            matches={comp.prizes}
+            valueCents={comp.prizeValueCents}
+            raceLabel={selectedLabel}
+            prizesOnly={comp.payoutFormat === "prizes"}
+          />
 
           {/* main divisions */}
           <section className="space-y-4">

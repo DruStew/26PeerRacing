@@ -177,6 +177,22 @@ export default async function RacerResultDetailPage({
             </div>
           ) : null}
 
+          {r.prizes.length > 0 ? (
+            <div className="mt-6">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#E87722]">
+                {ordinal(r.divisionPlace)} place prize
+              </p>
+              {r.prizes.map((p) => (
+                <p key={p.id} className="font-display mt-1 break-words text-2xl font-bold text-[#1E3A5F]">
+                  {p.item}
+                  <span className="block text-sm font-medium text-[#1E3A5F]/60">
+                    {formatUsd(p.valueCents)} value
+                  </span>
+                </p>
+              ))}
+            </div>
+          ) : null}
+
           {totalWon > 0 ? (
             <div className="mt-6 inline-flex flex-col items-center rounded-xl border-2 border-[#E87722]/30 bg-[#E87722]/5 px-8 py-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#E87722]">You won</p>
@@ -239,7 +255,7 @@ export default async function RacerResultDetailPage({
               Winnings are credited to your Peer Racing wallet.
             </p>
           </section>
-        ) : (
+        ) : r.prizes.length > 0 ? null : (
           <section className="mt-6 rounded-xl border border-[#1E3A5F]/10 bg-white p-6 text-center shadow-sm">
             <p className="text-sm text-[#1E3A5F]/70">
               No payout for this race — but the {r.division ?? "division"} badge is yours, and every

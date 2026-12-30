@@ -3,6 +3,9 @@
  * Percentages in the schedule are fixed; producer-controlled inputs are all other fields.
  */
 
+import type { PrizeListItem } from "@/lib/prizes/types";
+import type { PayoutFormat } from "./formats";
+
 /** Column keys from the Payout Schedule tab (entrant-count brackets). */
 export type PayoutBracketId =
   | "<10"
@@ -76,6 +79,12 @@ export type PayoutCalculationInput = {
   placesToPay: number;
   /** Optional labels for reporting (Division 1 …). */
   divisionLabels?: string[];
+  /** How the main purse is split across teams. Defaults to `even`. */
+  payoutFormat?: PayoutFormat;
+  /** Runners per team, fastest first. Needed by `team_size`; estimated from entry count when missing. */
+  teamSizes?: number[];
+  /** Lift checks below the entry fee out of the same team's 1st-place check. */
+  entryFeeTopUp?: boolean;
 };
 
 export type PlacePayoutLine = {
@@ -90,6 +99,8 @@ export type PlacePayoutLine = {
 export type DivisionPayoutResult = {
   index: number;
   label: string;
+  /** Runners this split assumed for the team (actual when known, otherwise an estimate). */
+  runnerCount?: number;
   /** Total pool for this division before place splits. */
   poolCents: number;
   places: PlacePayoutLine[];
@@ -97,6 +108,7 @@ export type DivisionPayoutResult = {
 };
 
 export type PayoutCalculationResult = {
+  payoutFormat: PayoutFormat;
   bracketUsed: PayoutBracketId;
   grossPotCents: number;
   processingFeeCents: number;
@@ -181,6 +193,10 @@ export type DistancePayoutSettingsRow = {
   division_labels: string[] | null;
   entry_count_override: number | null;
   entry_fee_cents_override: number | null;
+  payout_format: PayoutFormat;
+  entry_fee_top_up: boolean;
+  /** Prize list for this distance; any format can carry prizes. */
+  prizes: PrizeListItem[];
   updated_at: string;
 };
 

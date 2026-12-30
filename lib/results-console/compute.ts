@@ -15,6 +15,8 @@ import {
   sortEntries,
 } from "@/lib/algorithm";
 import type { AlgorithmRunResult, PayoutSource } from "@/lib/algorithm";
+import { parsePayoutFormat, type PayoutFormat } from "@/lib/payout/formats";
+import { matchPrizes, type PrizeMatch } from "@/lib/prizes/match";
 import { calculateEventPayout, defaultDistancePayoutSettings } from "@/lib/payout";
 import type {
   DistancePayoutSettingsRow,
@@ -25,6 +27,7 @@ import type {
 export const DIVISION_NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"] as const;
 export const SCHEDULE_PLACES_TO_PAY = 12;
 export const MIN_FINISHERS = 5;
+const ALGORITHM_FAILED = "Algorithm failed on this field — try different percentile cutoffs.";
 
 /** One finisher heading into the algorithm. */
 export interface FinisherInput {
@@ -50,6 +53,11 @@ export interface IncentivePool {
 
 export interface ConsoleComputation {
   finishers: number;
+  payoutFormat: PayoutFormat;
+  /** Every prize on the list with the runner who won it (null = nobody finished in that spot). */
+  prizes: PrizeMatch<AlgorithmEntry>[];
+  /** Retail value of the prizes that found a winner. */
+  prizeValueCents: number;
   payoutByDivision: Map<string, DivisionPayoutResult>;
   main: AlgorithmRunResult;
   incentives: (IncentivePool & { result: AlgorithmRunResult })[];
@@ -120,6 +128,28 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
   const femaleIncentiveDivisionCount = smallField ? 1 : (d.female_incentive_division_count ?? 1);
   const militaryIncentiveDivisionCount = smallField ? 1 : (d.military_incentive_division_count ?? 1);
 
+  const entries = rows.map(
+    (r) =>
+      new AlgorithmEntry(r.id, r.bib, r.first, r.last, r.age, r.sex, r.timeS, -1, "", fmtTime(r.timeS), r.military),
+  );
+  sortEntries(entries);
+  const percentiles = { max_percentile: maxPercentile, min_percentile: minPercentile };
+
+  // Team Size Payouts need the real team sizes, so place the field once before doing the money.
+  const payoutFormat = parsePayoutFormat(d.payout_format);
+  let teamSizes: number[] | undefined;
+  if (payoutFormat === "team_size") {
+    try {
+      const placed = runAlgorithm(entries, percentiles, {
+        numDivisions: () => divisionCount,
+        payout: () => ({}),
+      });
+      teamSizes = divisionLabels.map((label) => placed.winners.get(label)?.length ?? 0);
+    } catch {
+      return { error: ALGORITHM_FAILED };
+    }
+  }
+
   const input: PayoutCalculationInput = {
     entryCount: d.entry_count_override ?? registeredEntryCount ?? finishers,
     entryFeeCents: feeCents,
@@ -150,6 +180,9 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
     manualBracket: d.manual_bracket ?? undefined,
     placesToPay: SCHEDULE_PLACES_TO_PAY,
     divisionLabels,
+    payoutFormat,
+    teamSizes,
+    entryFeeTopUp: d.entry_fee_top_up === true,
   };
 
   let payout;
@@ -197,29 +230,14 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
     payout: (run = null) => (run == null ? mainAmounts : incentiveAmounts[run]),
   };
 
-  const entries = rows.map(
-    (r) =>
-      new AlgorithmEntry(r.id, r.bib, r.first, r.last, r.age, r.sex, r.timeS, -1, "", fmtTime(r.timeS), r.military),
-  );
-  sortEntries(entries);
-
   const preAlg = runPreAlgorithm(entries);
 
   try {
-    const main = runAlgorithm(
-      entries,
-      { max_percentile: maxPercentile, min_percentile: minPercentile },
-      source,
-    );
+    const main = runAlgorithm(entries, percentiles, source);
 
     const incentives = incentivePools.map((pool, i) => {
       const subset = filterIncentiveEntries(entries, pool.criteria);
-      const result = runAlgorithm(
-        subset,
-        { max_percentile: maxPercentile, min_percentile: minPercentile },
-        source,
-        i,
-      );
+      const result = runAlgorithm(subset, percentiles, source, i);
       return { ...pool, result };
     });
 
@@ -230,8 +248,13 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
       totalIncentivePaidCents += e.incentivePayout1 + e.incentivePayout2 + e.incentivePayout3;
     });
 
+    const prizes = matchPrizes(Array.isArray(d.prizes) ? d.prizes : [], main.winners);
+
     return {
       finishers,
+      payoutFormat,
+      prizes,
+      prizeValueCents: prizes.reduce((sum, p) => sum + (p.winner ? p.prize.value_cents : 0), 0),
       payoutByDivision: new Map(payout.divisions.map((dv) => [dv.label, dv])),
       main,
       incentives,
@@ -251,6 +274,6 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
       racersPotCents: payout.racersPotCents,
     };
   } catch {
-    return { error: "Algorithm failed on this field — try different percentile cutoffs." };
+    return { error: ALGORITHM_FAILED };
   }
 }

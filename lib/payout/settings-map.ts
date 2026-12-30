@@ -1,3 +1,4 @@
+import { parsePayoutFormat } from "./formats";
 import type { DistancePayoutSettingsRow, PayoutBracketId, PayoutCalculationInput } from "./types";
 
 const PEER_TEAM_NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"] as const;
@@ -31,6 +32,8 @@ export function payoutSettingsToCalculationInput(
     manualBracket: row.manual_bracket ?? undefined,
     placesToPay: row.places_to_pay,
     divisionLabels: Array.isArray(labels) ? labels.map(String) : undefined,
+    payoutFormat: parsePayoutFormat(row.payout_format),
+    entryFeeTopUp: row.entry_fee_top_up === true,
     femaleIncentiveDivisionCount: Math.min(
       5,
       Math.max(1, Math.floor(Number(row.female_incentive_division_count ?? 1))),
@@ -88,6 +91,9 @@ export function defaultDistancePayoutSettings(distanceId: string): Omit<Distance
     division_labels: null,
     entry_count_override: null,
     entry_fee_cents_override: null,
+    payout_format: "even",
+    entry_fee_top_up: true,
+    prizes: [],
   };
 }
 

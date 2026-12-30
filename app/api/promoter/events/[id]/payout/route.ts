@@ -4,6 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { defaultDistancePayoutSettings } from "@/lib/payout/settings-map";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { isValidBracketId } from "@/lib/payout/bracket";
+import { parsePayoutFormat } from "@/lib/payout/formats";
+import { validatePrizeList } from "@/lib/prizes/types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -282,6 +284,18 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     );
   }
 
+  const payout_format = parsePayoutFormat(body.payout_format);
+  const prizeList = validatePrizeList(body.prizes ?? [], division_count);
+  if (!prizeList.ok) {
+    return NextResponse.json({ ok: false, error: prizeList.error }, { status: 400 });
+  }
+  if (payout_format === "prizes" && prizeList.prizes.length === 0) {
+    return NextResponse.json(
+      { ok: false, error: "Add at least one prize before saving a prizes-only race." },
+      { status: 400 },
+    );
+  }
+
   const row: Omit<DistancePayoutSettingsRow, "updated_at"> = {
     ...defaults,
     processing_fee_fraction,
@@ -310,6 +324,9 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     division_labels,
     entry_count_override,
     entry_fee_cents_override,
+    payout_format,
+    entry_fee_top_up: body.entry_fee_top_up === true,
+    prizes: prizeList.prizes,
   };
 
   const { data, error } = await supabase
