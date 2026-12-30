@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+
 /** A prize a runner actually won, saved when results publish. */
 export type PrizeAward = {
   id: string;
@@ -38,9 +40,11 @@ export async function loadPrizeAwardsForDistance(
   supabase: SupabaseClient,
   distanceId: string,
 ): Promise<PrizeAward[]> {
-  const { data, error } = await supabase.from("prize_awards").select(COLUMNS).eq("distance_id", distanceId);
+  const { data, error } = await fetchAllRows<AwardRow>((from, to) =>
+    supabase.from("prize_awards").select(COLUMNS).eq("distance_id", distanceId).order("id").range(from, to),
+  );
   if (error) console.error("Could not load prize awards", error.message);
-  return ((data ?? []) as AwardRow[]).map(toAward);
+  return (data ?? []).map(toAward);
 }
 
 /** Prizes won by specific results, grouped by result id. */

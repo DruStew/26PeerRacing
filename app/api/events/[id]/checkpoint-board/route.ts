@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { canManageEvent } from "@/lib/promoter/event-access";
+import { fetchAllRows, fetchByIds } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -38,16 +40,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
   const supabase = await createServerSupabaseClient();
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
-  let isManager = uid === event.promoter_id;
-  if (!isManager && uid) {
-    const { data: admin } = await supabase
-      .from("roles")
-      .select("role")
-      .eq("user_id", uid)
-      .eq("role", "admin")
-      .maybeSingle();
-    isManager = !!admin;
-  }
+  const isManager = uid ? await canManageEvent(supabase, uid, event.promoter_id) : false;
   if (!event.checkpoint_scans_public && !isManager) {
     return NextResponse.json({ ok: false, error: "This board is not public." }, { status: 403 });
   }
@@ -59,11 +52,15 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
       .select("id,distance_id,name,mile_marker,sort_order")
       .eq("event_id", eventId)
       .order("sort_order", { ascending: true }),
-    service
-      .from("checkpoint_scans")
-      .select("checkpoint_id,distance_id,entry_id,bib,device_id,first_scanned_at")
-      .eq("event_id", eventId)
-      .order("first_scanned_at", { ascending: true }),
+    fetchAllRows((from, to) =>
+      service
+        .from("checkpoint_scans")
+        .select("checkpoint_id,distance_id,entry_id,bib,device_id,first_scanned_at")
+        .eq("event_id", eventId)
+        .order("first_scanned_at", { ascending: true })
+        .order("id")
+        .range(from, to),
+    ),
   ]);
 
   const scans = (scansRaw ?? []) as Array<{
@@ -79,10 +76,9 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
   const entryIds = [...new Set(scans.map((s) => s.entry_id).filter((x): x is string => !!x))];
   const entryById = new Map<string, { name: string; bib: string | null }>();
   if (entryIds.length > 0) {
-    const { data: entriesRaw } = await service
-      .from("entries")
-      .select("id,first_name,last_name,bib,assigned_bib")
-      .in("id", entryIds);
+    const { data: entriesRaw } = await fetchByIds(entryIds, (ids) =>
+      service.from("entries").select("id,first_name,last_name,bib,assigned_bib").in("id", ids),
+    );
     for (const e of (entriesRaw ?? []) as Array<{
       id: string;
       first_name: string | null;

@@ -4,6 +4,7 @@ import { EventNav } from "@/components/promoter/EventNav";
 import { LandingNavbar } from "@/components/landing/LandingNavbar";
 import { TimingReviewClient } from "@/components/timing/TimingReviewClient";
 import { canManageEvent } from "@/lib/promoter/event-access";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -47,11 +48,17 @@ export default async function TimingReviewPage({
         .order("created_at", { ascending: false })
         .limit(20),
       service.from("distances").select("id,label").eq("event_id", id).order("sort_order"),
-      service
-        .from("entries")
-        .select("id,first_name,last_name,assigned_bib,bib,distance_id")
-        .eq("event_id", id),
-      service.from("timing_tags").select("tag_id,entry_id").eq("event_id", id),
+      fetchAllRows((from, to) =>
+        service
+          .from("entries")
+          .select("id,first_name,last_name,assigned_bib,bib,distance_id")
+          .eq("event_id", id)
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows((from, to) =>
+        service.from("timing_tags").select("tag_id,entry_id").eq("event_id", id).order("tag_id").range(from, to),
+      ),
     ]);
 
   const sessions = (sessionsRaw ?? []) as { id: string; label: string; status: string; created_at: string }[];
@@ -65,11 +72,15 @@ export default async function TimingReviewPage({
           .in("session_id", sessionIds)
       : Promise.resolve({ data: [] }),
     sessionIds.length
-      ? service
-          .from("timing_finish_events")
-          .select("id,session_id,distance_id,entry_id,tag_id,crossed_at,elapsed_ms,source,status,detail")
-          .in("session_id", sessionIds)
-          .order("crossed_at", { ascending: true })
+      ? fetchAllRows((from, to) =>
+          service
+            .from("timing_finish_events")
+            .select("id,session_id,distance_id,entry_id,tag_id,crossed_at,elapsed_ms,source,status,detail")
+            .in("session_id", sessionIds)
+            .order("crossed_at", { ascending: true })
+            .order("id")
+            .range(from, to),
+        )
       : Promise.resolve({ data: [] }),
   ]);
 

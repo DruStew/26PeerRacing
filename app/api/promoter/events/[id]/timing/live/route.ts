@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { gateTimingApi } from "@/lib/timing/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 export const dynamic = "force-dynamic";
 
@@ -24,24 +25,30 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         .eq("event_id", eventId)
         .order("created_at", { ascending: false })
         .limit(10),
-      service
-        .from("timing_finish_events")
-        .select("id,session_id,distance_id,entry_id,tag_id,crossed_at,elapsed_ms,source,status,detail")
-        .eq("event_id", eventId)
-        .neq("status", "dismissed")
-        .order("crossed_at", { ascending: true })
-        .limit(1000),
+      fetchAllRows((from, to) =>
+        service
+          .from("timing_finish_events")
+          .select("id,session_id,distance_id,entry_id,tag_id,crossed_at,elapsed_ms,source,status,detail")
+          .eq("event_id", eventId)
+          .neq("status", "dismissed")
+          .order("crossed_at", { ascending: true })
+          .order("id")
+          .range(from, to),
+      ),
       service
         .from("timing_race_clocks")
         .select("distance_id,stopped_at")
         .eq("event_id", eventId),
       service.from("timing_dnf").select("entry_id").eq("event_id", eventId),
-      service
-        .from("entries")
-        .select("id")
-        .eq("event_id", eventId)
-        .not("kiosk_checked_in_at", "is", null)
-        .limit(2000),
+      fetchAllRows((from, to) =>
+        service
+          .from("entries")
+          .select("id")
+          .eq("event_id", eventId)
+          .not("kiosk_checked_in_at", "is", null)
+          .order("id")
+          .range(from, to),
+      ),
     ]);
 
   const sessionIds = (sessions ?? []).map((s) => (s as { id: string }).id);

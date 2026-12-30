@@ -3,8 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ResultsEmail } from "@/lib/results-notify/email";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
-const PAGE = 1000;
 const ID_CHUNK = 200;
 /** A claim this old that never got a sent_at came from a request that died partway. */
 const STALE_CLAIM_MS = 10 * 60_000;
@@ -30,29 +30,19 @@ export async function loadNotifyStatus(service: SupabaseClient, distanceId: stri
     .lt("claimed_at", staleBefore);
   if (staleErr) throw new Error(staleErr.message);
 
-  const userIds = new Set<string>();
-  let finishers = 0;
-  let withAccount = 0;
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await service
+  const { data: finishers, error } = await fetchAllRows<{ id: string; user_id: string | null }>((from, to) =>
+    service
       .from("results")
       .select("id,user_id")
       .eq("distance_id", distanceId)
       .eq("published", true)
-      .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as { id: string; user_id: string | null }[];
-    finishers += rows.length;
-    for (const r of rows) {
-      if (!r.user_id) continue;
-      withAccount += 1;
-      userIds.add(r.user_id);
-    }
-    if (rows.length < PAGE) break;
-  }
+      .order("id")
+      .range(from, to),
+  );
+  if (error) throw new Error(error.message);
+  const withAccount = finishers.map((r) => r.user_id).filter((id): id is string => id !== null);
 
-  const ids = [...userIds];
+  const ids = [...new Set(withAccount)];
   const waiting: ResultsEmail[] = [];
   let alreadySent = 0;
   let noEmail = 0;
@@ -79,7 +69,7 @@ export async function loadNotifyStatus(service: SupabaseClient, distanceId: stri
       else waiting.push({ userId, to, firstName: p?.first_name ?? null });
     }
   }
-  return { waiting, alreadySent, unreachable: finishers - withAccount + noEmail };
+  return { waiting, alreadySent, unreachable: finishers.length - withAccount.length + noEmail };
 }
 
 /** Mark runners as being emailed. Returns only the ones this request won, so two clicks can't double-send. */

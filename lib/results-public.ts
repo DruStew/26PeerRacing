@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { loadPrizeAwardsForDistance, type PrizeAward } from "@/lib/prizes/awards";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 /**
  * Public, official race results for a single distance — built entirely from the
@@ -142,24 +143,28 @@ export async function loadPublicResults(
     | null;
   if (!event) return null;
 
-  const { data } = await supabase
-    .from("results")
-    .select(RESULT_COLUMNS)
-    .eq("event_id", eventId)
-    .eq("distance_id", distanceId)
-    .eq("published", true)
-    .order("overall_rank", { ascending: true });
-
-  const rows = (data ?? []) as unknown as ResultRow[];
+  const { data: rows, error } = await fetchAllRows<ResultRow>((from, to) =>
+    supabase
+      .from("results")
+      .select(RESULT_COLUMNS)
+      .eq("event_id", eventId)
+      .eq("distance_id", distanceId)
+      .eq("published", true)
+      .order("overall_rank", { ascending: true })
+      .order("id")
+      .range(from, to)
+      .overrideTypes<ResultRow[], { merge: false }>(),
+  );
+  // Results are published, so this is a hiccup: an error page is truer than "no results" or half a list.
+  if (error) throw new Error(`Could not load results: ${error.message}`);
   if (rows.length === 0) return null;
 
   const awards = await loadPrizeAwardsForDistance(supabase, distanceId);
-  const finishers = rows.map((row) =>
-    toFinisher(
-      row,
-      awards.filter((a) => a.resultId === row.id),
-    ),
-  );
+  const awardsByResult = new Map<string, PrizeAward[]>();
+  for (const award of awards) {
+    awardsByResult.set(award.resultId, [...(awardsByResult.get(award.resultId) ?? []), award]);
+  }
+  const finishers = rows.map((row) => toFinisher(row, awardsByResult.get(row.id) ?? []));
 
   // Main divisions, ordered by the fastest band first.
   const byDivision = new Map<string, PublicFinisher[]>();

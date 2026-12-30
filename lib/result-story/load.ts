@@ -7,45 +7,38 @@ import type { StoryRunner } from "@/lib/result-story/build";
 import type { ResultStory } from "@/lib/result-story/types";
 import { loadRacerResult, type RacerResult } from "@/lib/results-racer";
 import { resolveSponsorLogo } from "@/lib/share/sponsor";
-
-/** The API returns at most 1,000 rows a request, so bigger fields are read in pages. */
-const PAGE = 1000;
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 /** Every published finisher in a distance. The same names and times the public results page shows. */
 async function loadField(service: SupabaseClient, distanceId: string): Promise<StoryRunner[]> {
-  const field: StoryRunner[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await service
+  const { data, error } = await fetchAllRows<{
+    id: string;
+    first_name: string | null;
+    last_name: string | null;
+    finish_time_ms: number | null;
+    overall_rank: number | null;
+    division: string | null;
+    division_place: number | null;
+  }>((from, to) =>
+    service
       .from("results")
       .select("id,first_name,last_name,finish_time_ms,overall_rank,division,division_place")
       .eq("distance_id", distanceId)
       .eq("published", true)
       .order("overall_rank", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(`Could not load the race field: ${error.message}`);
-    const rows = (data ?? []) as Array<{
-      id: string;
-      first_name: string | null;
-      last_name: string | null;
-      finish_time_ms: number | null;
-      overall_rank: number | null;
-      division: string | null;
-      division_place: number | null;
-    }>;
-    for (const row of rows) {
-      field.push({
-        id: row.id,
-        firstName: row.first_name ?? "",
-        lastName: row.last_name ?? "",
-        finishTimeMs: row.finish_time_ms,
-        overallRank: row.overall_rank,
-        team: row.division,
-        teamPlace: row.division_place,
-      });
-    }
-    if (rows.length < PAGE) return field;
-  }
+      .order("id")
+      .range(from, to),
+  );
+  if (error) throw new Error(`Could not load the race field: ${error.message}`);
+  return data.map((row) => ({
+    id: row.id,
+    firstName: row.first_name ?? "",
+    lastName: row.last_name ?? "",
+    finishTimeMs: row.finish_time_ms,
+    overallRank: row.overall_rank,
+    team: row.division,
+    teamPlace: row.division_place,
+  }));
 }
 
 /** Finish-cam clip (camera-timed races): the runner's confirmed crossing, starting 6 seconds before it. */
