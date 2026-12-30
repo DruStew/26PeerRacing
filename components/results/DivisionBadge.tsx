@@ -59,7 +59,7 @@ export function DivisionBadge({
     <span className="inline-flex flex-col items-center gap-1">
       <Image
         src={src}
-        alt={`${division} division badge${variant !== "main" ? ` (${variant} pool)` : ""}`}
+        alt={`Team ${division} badge${variant !== "main" ? ` (${variant} pool)` : ""}`}
         width={size}
         height={size}
         className={`h-auto ${muted ? "opacity-40" : ""}`}

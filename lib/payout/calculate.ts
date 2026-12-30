@@ -44,7 +44,7 @@ function defaultDivisionLabel(i: number, custom?: string[]) {
   const d = custom?.[i]?.trim();
   if (d) return d;
   const names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel"];
-  return names[i] ?? `Division ${i + 1}`;
+  return names[i] ?? `Team ${i + 1}`;
 }
 
 /**
@@ -167,14 +167,14 @@ export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalcu
   const poolAfterCarveLedgerCents = contestantPoolLedgerCents - carve;
   if (carve > contestantPoolCents) {
     warnings.push(
-      "Planned elite carve exceeds the funded contestant pool — carve is clamped for division payouts; the ledger shows the gap.",
+      "Planned elite carve exceeds the funded contestant pool — carve is clamped for team payouts; the ledger shows the gap.",
     );
   }
   const effectiveCarve = Math.min(carve, contestantPoolCents);
   const poolAfterCarveCents = contestantPoolCents - effectiveCarve;
 
   if (divisionCount <= 0) {
-    warnings.push("At least one division is required.");
+    warnings.push("At least one team is required.");
   }
 
   const evenSharePerDivisionCents =
@@ -260,7 +260,7 @@ export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalcu
 
   if (paysCash && Math.abs(totalContestantPayoutsCents - contestantPoolCents) > divisionCount + 2) {
     warnings.push(
-      "Rounding: total place payouts may differ from contestant pool by a few cents across divisions.",
+      "Rounding: total place payouts may differ from contestant pool by a few cents across teams.",
     );
   }
 

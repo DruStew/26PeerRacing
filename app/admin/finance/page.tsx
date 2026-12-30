@@ -75,13 +75,13 @@ export default async function AdminFinancePage() {
             label="Checks paid out"
             lifetime={lifetime.checksPaid.toLocaleString()}
             ytd={ytd.checksPaid.toLocaleString()}
-            hint="Each paying division or incentive line on published results"
+            hint="Each paying team or incentive line on published results"
           />
           <StatCard
             label="Cash paid to runners"
             lifetime={formatUsdFromCents(lifetime.runnerPayoutCents)}
             ytd={formatUsdFromCents(ytd.runnerPayoutCents)}
-            hint="Main division + incentive payouts from published results"
+            hint="Main team + incentive payouts from published results"
           />
           <StatCard
             label="Prizes to runners"
