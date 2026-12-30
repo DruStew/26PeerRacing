@@ -57,7 +57,8 @@ export function PayoutFormatPicker({
   const addOnCents = even.eliteDivisionCarveCents;
   const addOn = addOnCents > 0 ? `, plus ${fmtUsd(addOnCents)} added to the ${addOnTeam} Team` : "";
   const prizeValueCents = totalPrizeValueCents(prizes);
-  const cashPoolCents = even.contestantPoolCents;
+  /** Prizes-only races spend the runners' money on prizes. No incentives or add-on come out of it. */
+  const prizeBudgetCents = even.racersPotCents + even.trueAddedMoneyCents;
 
   const options: { value: PayoutFormat; description: string }[] = [
     { value: "even", description: `Equal money to each team${addOn}.` },
@@ -97,11 +98,28 @@ export function PayoutFormatPicker({
       </fieldset>
 
       {format === "prizes" ? (
-        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          Your prize list is worth <span className="font-semibold">{fmtUsd(prizeValueCents)}</span>. The cash
-          pool of <span className="font-semibold">{fmtUsd(cashPoolCents)}</span> (the runners&apos; share of entry fees
-          plus any added money) will not be paid out in this race.
-        </p>
+        <div className="mt-4 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] px-4 py-3 text-sm text-[#1E3A5F]">
+          <dl className="space-y-1.5">
+            <div className="flex justify-between gap-4">
+              <dt>Prize budget</dt>
+              <dd className="font-semibold tabular-nums">{fmtUsd(prizeBudgetCents)}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt>Prize list, at retail value</dt>
+              <dd className="font-semibold tabular-nums">{fmtUsd(prizeValueCents)}</dd>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-[#1E3A5F]/15 pt-1.5 font-semibold">
+              <dt>{prizeValueCents > prizeBudgetCents ? "Over budget" : "Left to spend"}</dt>
+              <dd className={`tabular-nums ${prizeValueCents > prizeBudgetCents ? "text-red-700" : "text-emerald-800"}`}>
+                {fmtUsd(Math.abs(prizeBudgetCents - prizeValueCents))}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-xs leading-relaxed text-[#1E3A5F]/70">
+            The budget is the runners&apos; share of entry fees plus any added money, for {entryCount}{" "}
+            {entryCount === 1 ? "entry" : "entries"}. Donated or discounted prizes can take the list over budget.
+          </p>
+        </div>
       ) : (
         <>
           <div className="mt-5 overflow-x-auto rounded-lg border border-[#1E3A5F]/10">
