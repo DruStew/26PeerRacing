@@ -117,7 +117,8 @@ export default async function AdminFinancePage() {
                 ["Shootout fund held", lifetime.shootoutFundCents, ytd.shootoutFundCents, true],
                 ["PR holding", lifetime.prHoldingCents, ytd.prHoldingCents, true],
                 ["Cash paid to runners", lifetime.runnerPayoutCents, ytd.runnerPayoutCents, true],
-                ["Prize value to runners", lifetime.prizeValueCents, ytd.prizeValueCents, true],
+                ["Prizes to runners, retail value", lifetime.prizeValueCents, ytd.prizeValueCents, true],
+                ["Prizes to runners, actual cost", lifetime.prizeCostCents, ytd.prizeCostCents, true],
                 ["Promoter earnings", lifetime.promoterEarningsCents, ytd.promoterEarningsCents, true],
                 ["Peer Racing org share", lifetime.peerRacingOrgCents, ytd.peerRacingOrgCents, true],
               ].map(([label, life, year, isMoney]) => (

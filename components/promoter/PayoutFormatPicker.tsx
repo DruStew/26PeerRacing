@@ -4,7 +4,7 @@ import { fmtUsd } from "@/components/promoter/payout-fields";
 import { DIVISION_COLORS } from "@/components/results/DivisionBadge";
 import { PAYOUT_FORMAT_NAMES, type PayoutFormat } from "@/lib/payout/formats";
 import type { DivisionPayoutResult, PayoutCalculationResult } from "@/lib/payout/types";
-import { totalPrizeValueCents, type PrizeListItem } from "@/lib/prizes/types";
+import { totalPrizeCostCents, totalPrizeValueCents, type PrizeListItem } from "@/lib/prizes/types";
 
 /** Whole dollars keep both formats side by side on a phone; exact checks are listed further down. */
 const fmtWhole = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
@@ -56,9 +56,14 @@ export function PayoutFormatPicker({
 }) {
   const addOnCents = even.eliteDivisionCarveCents;
   const addOn = addOnCents > 0 ? `, plus ${fmtUsd(addOnCents)} added to the ${addOnTeam} Team` : "";
-  const prizeValueCents = totalPrizeValueCents(prizes);
   /** Prizes-only races spend the runners' money on prizes. No incentives or add-on come out of it. */
   const prizeBudgetCents = even.racersPotCents + even.trueAddedMoneyCents;
+  const prizeCostCents = totalPrizeCostCents(prizes);
+  const overBudget = prizeCostCents > prizeBudgetCents;
+
+  const prizeRetailCents = totalPrizeValueCents(prizes);
+  const paying = format === "team_size" ? teamSize : even;
+  const cashCents = paying.contestantPoolCents + paying.femaleIncentiveCents + paying.militaryIncentiveCents;
 
   const options: { value: PayoutFormat; description: string }[] = [
     { value: "even", description: `Equal money to each team${addOn}.` },
@@ -105,19 +110,23 @@ export function PayoutFormatPicker({
               <dd className="font-semibold tabular-nums">{fmtUsd(prizeBudgetCents)}</dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt>Prize list, at retail value</dt>
-              <dd className="font-semibold tabular-nums">{fmtUsd(prizeValueCents)}</dd>
+              <dt>Prizes, actual cost</dt>
+              <dd className="font-semibold tabular-nums">{fmtUsd(prizeCostCents)}</dd>
             </div>
             <div className="flex justify-between gap-4 border-t border-[#1E3A5F]/15 pt-1.5 font-semibold">
-              <dt>{prizeValueCents > prizeBudgetCents ? "Over budget" : "Left to spend"}</dt>
-              <dd className={`tabular-nums ${prizeValueCents > prizeBudgetCents ? "text-red-700" : "text-emerald-800"}`}>
-                {fmtUsd(Math.abs(prizeBudgetCents - prizeValueCents))}
+              <dt>{overBudget ? "Over budget" : "Left to spend"}</dt>
+              <dd className={`tabular-nums ${overBudget ? "text-red-700" : "text-emerald-800"}`}>
+                {fmtUsd(Math.abs(prizeBudgetCents - prizeCostCents))}
               </dd>
+            </div>
+            <div className="flex justify-between gap-4 pt-3">
+              <dt>Retail value to promote</dt>
+              <dd className="font-semibold tabular-nums">{fmtUsd(prizeRetailCents)}</dd>
             </div>
           </dl>
           <p className="mt-2 text-xs leading-relaxed text-[#1E3A5F]/70">
             The budget is the runners&apos; share of entry fees plus any added money, for {entryCount}{" "}
-            {entryCount === 1 ? "entry" : "entries"}. Donated or discounted prizes can take the list over budget.
+            {entryCount === 1 ? "entry" : "entries"}. Runners only ever see retail value.
           </p>
         </div>
       ) : (
@@ -173,6 +182,19 @@ export function PayoutFormatPicker({
             Runners per team is an estimate from a typical field. Real team sizes are set by the finish times, so Team
             Size amounts will move on race day.
           </p>
+
+          {prizes.length > 0 ? (
+            <dl className="mt-4 space-y-1.5 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] px-4 py-3 text-sm text-[#1E3A5F]">
+              <div className="flex justify-between gap-4">
+                <dt>What it costs: cash plus prizes at actual cost</dt>
+                <dd className="font-semibold tabular-nums">{fmtUsd(cashCents + prizeCostCents)}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt>What you promote: cash plus prizes at retail</dt>
+                <dd className="font-semibold tabular-nums">{fmtUsd(cashCents + prizeRetailCents)}</dd>
+              </div>
+            </dl>
+          ) : null}
 
           <label className="mt-4 flex items-start gap-3 text-sm text-[#1E3A5F]">
             <input

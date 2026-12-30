@@ -103,8 +103,8 @@ const field: FinisherInput[] = Array.from({ length: 100 }, (_, i) => ({
   military: i % 7 === 0,
 }));
 const prizes: PrizeListItem[] = [
-  { id: "a", item: "Garmin watch", value_cents: 25000, team: "Bravo", place: 3 },
-  { id: "b", item: "Yeti cooler", value_cents: 30000, team: "Alpha", place: 50 },
+  { id: "a", item: "Garmin watch", value_cents: 25000, cost_cents: 16000, team: "Bravo", place: 3 },
+  { id: "b", item: "Yeti cooler", value_cents: 30000, cost_cents: 20000, team: "Alpha", place: 50 },
 ];
 const run = (over: Partial<DistancePayoutSettingsRow>) => {
   const r = computeConsoleResults({
@@ -125,6 +125,7 @@ assert.equal(prizesOnly.totalMainPaidCents + prizesOnly.totalIncentivePaidCents,
 const garmin = prizesOnly.prizes.find((p) => p.prize.id === "a")!;
 assert.equal(garmin.winner?.id, prizesOnly.main.winners.get("Bravo")![2].id);
 assert.equal(prizesOnly.prizes.find((p) => p.prize.id === "b")!.winner, null);
+assert.equal(prizesOnly.prizeCostCents, 16000);
 assert.equal(prizesOnly.prizeValueCents, 25000, "an unclaimed prize is not counted as given back");
 
 const bySize = run({ payout_format: "team_size" });
@@ -135,12 +136,15 @@ for (const [team, runners] of bySize.main.winners) {
 }
 
 // Every prize must have a name, a value, and a team this race really has.
-const ok = { id: "x", item: "Shoes", value_cents: 18000, team: "Bravo", place: 1 };
+const ok = { id: "x", item: "Shoes", value_cents: 18000, cost_cents: 0, team: "Bravo", place: 1 };
 assert.ok(validatePrizeList([ok], 5).ok);
 for (const bad of [
   { ...ok, item: " " },
   { ...ok, value_cents: 0 },
   { ...ok, value_cents: "abc" },
+  { ...ok, cost_cents: undefined },
+  { ...ok, cost_cents: null },
+  { ...ok, cost_cents: -1 },
   { ...ok, team: "Zulu" },
   { ...ok, place: 0 },
   { ...ok, place: 1.5 },
