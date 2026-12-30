@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
   checkpointFileBase,
@@ -7,35 +6,11 @@ import {
   renderCheckpointSvg,
 } from "@/lib/checkpoints/qr-artwork";
 import { originFromRequest } from "@/lib/checkpoints/shared";
+import { gatePromoterEvent } from "@/lib/promoter/event-gate";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
-
-async function gate(eventId: string, supabase: SupabaseClient) {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }) };
-  }
-  const { data: event, error } = await supabase
-    .from("events")
-    .select("id,promoter_id")
-    .eq("id", eventId)
-    .single();
-  if (error || !event) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Event not found" }, { status: 404 }) };
-  }
-  if ((event as { promoter_id: string }).promoter_id === uid) return { ok: true as const };
-  const { data: admin } = await supabase
-    .from("roles")
-    .select("role")
-    .eq("user_id", uid)
-    .eq("role", "admin")
-    .maybeSingle();
-  if (admin) return { ok: true as const };
-  return { ok: false as const, response: NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 }) };
-}
 
 /** GET ?format=svg|png — print-ready checkpoint sign artwork. */
 export async function GET(
@@ -44,7 +19,7 @@ export async function GET(
 ) {
   const { id: eventId, distanceId, checkpointId } = await ctx.params;
   const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, supabase);
+  const gated = await gatePromoterEvent(eventId, supabase);
   if (!gated.ok) return gated.response;
 
   const service = createServiceRoleSupabaseClient();
