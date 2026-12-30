@@ -18,7 +18,7 @@ comment on column public.distance_payout_settings.payout_format is
 comment on column public.distance_payout_settings.entry_fee_top_up is
   'Lift checks below the entry fee out of the same team''s 1st-place check.';
 comment on column public.distance_payout_settings.prizes is
-  'Prize list: [{id, item, value_cents (retail), team, place}]. Any format can carry prizes.';
+  'Prize list: [{id, item, value_cents (retail), cost_cents (actual cost), team, place}]. Any format can carry prizes.';
 
 -- ---------------------------------------------------------------------------
 -- Awards: who won which prize, written when results publish
@@ -38,7 +38,7 @@ create table if not exists public.prize_awards (
 );
 
 comment on table public.prize_awards is
-  'One row per prize won, tied to the winning result. The runner comes from results.';
+  'One row per prize won, tied to the winning result. Publicly readable, so it holds retail value only, never actual cost.';
 
 create index if not exists prize_awards_distance_idx on public.prize_awards (distance_id);
 create index if not exists prize_awards_result_idx on public.prize_awards (result_id);
@@ -65,9 +65,12 @@ create policy prize_awards_select_public
 alter table public.distance_financial_snapshots
   add column if not exists payout_format text not null default 'even',
   add column if not exists prizes_awarded_count integer not null default 0,
-  add column if not exists prize_value_cents bigint not null default 0;
+  add column if not exists prize_value_cents bigint not null default 0,
+  add column if not exists prize_cost_cents bigint not null default 0;
 
 comment on column public.distance_financial_snapshots.prize_value_cents is
   'Retail value of prizes won by finishers. Unclaimed prizes are not counted.';
+comment on column public.distance_financial_snapshots.prize_cost_cents is
+  'What those same prizes actually cost. Internal only.';
 
 notify pgrst, 'reload schema';

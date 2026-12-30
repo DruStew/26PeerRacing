@@ -7,6 +7,8 @@ export type FinancePeriodStats = {
   runnerPayoutCents: number;
   /** Retail value of prizes won, kept apart from cash. */
   prizeValueCents: number;
+  /** What those prizes actually cost. */
+  prizeCostCents: number;
   prizesAwarded: number;
   promoterEarningsCents: number;
   peerRacingOrgCents: number;
@@ -49,6 +51,7 @@ type SnapshotRow = {
   checks_paid_count: number;
   prizes_awarded_count?: number | null;
   prize_value_cents?: number | null;
+  prize_cost_cents?: number | null;
 };
 
 function emptyPeriod(): FinancePeriodStats {
@@ -56,6 +59,7 @@ function emptyPeriod(): FinancePeriodStats {
     checksPaid: 0,
     runnerPayoutCents: 0,
     prizeValueCents: 0,
+    prizeCostCents: 0,
     prizesAwarded: 0,
     promoterEarningsCents: 0,
     peerRacingOrgCents: 0,
@@ -71,6 +75,7 @@ function addSnapshot(target: FinancePeriodStats, row: SnapshotRow) {
   target.checksPaid += row.checks_paid_count;
   target.runnerPayoutCents += Number(row.total_runner_payout_cents);
   target.prizeValueCents += Number(row.prize_value_cents ?? 0);
+  target.prizeCostCents += Number(row.prize_cost_cents ?? 0);
   target.prizesAwarded += Number(row.prizes_awarded_count ?? 0);
   target.promoterEarningsCents += Number(row.producer_cents);
   target.peerRacingOrgCents += Number(row.peer_racing_org_cents);

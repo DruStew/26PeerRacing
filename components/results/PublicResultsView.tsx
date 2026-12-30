@@ -33,18 +33,19 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{r.checksPaid}</p>
           </div>
           <div className="rounded-lg border border-[#E87722]/30 bg-[#E87722]/5 px-3 py-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E87722]">Total payout</p>
-            <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{formatUsd(r.totalPayoutCents)}</p>
-          </div>
-          {r.prizesWon > 0 ? (
-            <div className="rounded-lg border border-[#E87722]/30 bg-[#E87722]/5 px-3 py-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E87722]">Prizes won</p>
-              <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{formatUsd(r.prizeValueCents)}</p>
-              <p className="text-xs text-[#1E3A5F]/60">
-                {r.prizesWon} {r.prizesWon === 1 ? "prize" : "prizes"}, retail value
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E87722]">
+              {r.prizesWon === 0 ? "Total payout" : r.totalPayoutCents > 0 ? "Cash and prizes" : "Prizes won"}
+            </p>
+            <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">
+              {formatUsd(r.totalPayoutCents + r.prizeValueCents)}
+            </p>
+            {r.prizesWon > 0 ? (
+              <p className="text-xs text-[#1E3A5F]/70">
+                {r.totalPayoutCents > 0 ? `${formatUsd(r.totalPayoutCents)} cash plus ` : ""}
+                {r.prizesWon} {r.prizesWon === 1 ? "prize" : "prizes"} at retail value
               </p>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
 
         <PublicTimeline results={r} />

@@ -58,6 +58,8 @@ export interface ConsoleComputation {
   prizes: PrizeMatch<AlgorithmEntry>[];
   /** Retail value of the prizes that found a winner. */
   prizeValueCents: number;
+  /** Actual cost of the same prizes. Producer and finance only, never public. */
+  prizeCostCents: number;
   payoutByDivision: Map<string, DivisionPayoutResult>;
   main: AlgorithmRunResult;
   incentives: (IncentivePool & { result: AlgorithmRunResult })[];
@@ -254,6 +256,7 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
       finishers,
       payoutFormat,
       prizes,
+      prizeCostCents: prizes.reduce((sum, p) => sum + (p.winner ? p.prize.cost_cents : 0), 0),
       prizeValueCents: prizes.reduce((sum, p) => sum + (p.winner ? p.prize.value_cents : 0), 0),
       payoutByDivision: new Map(payout.divisions.map((dv) => [dv.label, dv])),
       main,

@@ -8,6 +8,7 @@ import {
   isPrizeTeam,
   MAX_PRIZE_PLACE,
   sortPrizes,
+  totalPrizeCostCents,
   totalPrizeValueCents,
   type PrizeListItem,
   type PrizeTeam,
@@ -30,6 +31,8 @@ export function PrizeListEditor({
 }) {
   const [item, setItem] = useState("");
   const [valueCents, setValueCents] = useState(0);
+  const [costCents, setCostCents] = useState(0);
+  const [donated, setDonated] = useState(false);
   const [team, setTeam] = useState(EVERY_TEAM);
   const [place, setPlace] = useState("1");
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +46,8 @@ export function PrizeListEditor({
     const name = item.trim();
     const placeNumber = Number(place);
     if (!name) return setError("Name the prize, like Garmin watch.");
-    if (valueCents <= 0) return setError("Enter what the prize is worth so it counts in the totals.");
+    if (valueCents <= 0) return setError("Enter the retail value so the prize counts in the totals.");
+    if (!donated && costCents <= 0) return setError("Enter what the prize actually cost, or check Donated.");
     if (!Number.isInteger(placeNumber) || placeNumber < 1 || placeNumber > MAX_PRIZE_PLACE) {
       return setError(`Place must be a whole number from 1 to ${MAX_PRIZE_PLACE}.`);
     }
@@ -54,6 +58,7 @@ export function PrizeListEditor({
         id: crypto.randomUUID(),
         item: name,
         value_cents: valueCents,
+        cost_cents: donated ? 0 : costCents,
         team: t,
         place: placeNumber,
       })),
@@ -61,6 +66,8 @@ export function PrizeListEditor({
     setError(null);
     setItem("");
     setValueCents(0);
+    setCostCents(0);
+    setDonated(false);
   }
 
   return (
@@ -69,7 +76,8 @@ export function PrizeListEditor({
         <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Prize List</h2>
         {prizes.length > 0 ? (
           <p className="text-sm font-semibold tabular-nums text-[#1E3A5F]">
-            {prizes.length} {prizes.length === 1 ? "prize" : "prizes"}, {fmtUsd(totalPrizeValueCents(prizes))}
+            {prizes.length} {prizes.length === 1 ? "prize" : "prizes"}, {fmtUsd(totalPrizeCostCents(prizes))} actual cost,{" "}
+            {fmtUsd(totalPrizeValueCents(prizes))} retail
           </p>
         ) : null}
       </div>
@@ -80,7 +88,7 @@ export function PrizeListEditor({
       </p>
 
       <form
-        className="mt-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_5rem_auto]"
+        className="mt-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_5rem_auto]"
         onSubmit={(e) => {
           e.preventDefault();
           add();
@@ -96,6 +104,12 @@ export function PrizeListEditor({
             onChange={(e) => setItem(e.target.value)}
           />
         </label>
+        <DollarField
+          label="Actual cost (each)"
+          cents={donated ? 0 : costCents}
+          onChangeCents={setCostCents}
+          disabled={donated}
+        />
         <DollarField label="Retail value (each)" cents={valueCents} onChangeCents={setValueCents} />
         <label className="block text-sm font-medium text-[#1E3A5F]">
           Team
@@ -126,6 +140,15 @@ export function PrizeListEditor({
         >
           Add prize
         </button>
+        <label className="flex items-center gap-2 text-sm text-[#1E3A5F] sm:col-span-2 lg:col-span-full">
+          <input
+            type="checkbox"
+            checked={donated}
+            onChange={(e) => setDonated(e.target.checked)}
+            className="h-4 w-4 accent-[#E87722]"
+          />
+          Donated, so it cost us nothing
+        </label>
       </form>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-red-700">
@@ -144,11 +167,16 @@ export function PrizeListEditor({
         <ul className="mt-5 max-h-96 divide-y divide-[#1E3A5F]/10 overflow-y-auto rounded-lg border border-[#1E3A5F]/10 text-sm">
           {sorted.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-3 py-2 text-[#1E3A5F]">
-              <span className="w-24 shrink-0 font-semibold">
-                {p.team} {ordinal(p.place)}
+              <span className="min-w-0 flex-1 sm:flex sm:gap-3">
+                <span className="block shrink-0 font-semibold sm:w-24">
+                  {p.team} {ordinal(p.place)}
+                </span>
+                <span className="block min-w-0 break-words">{p.item}</span>
               </span>
-              <span className="min-w-0 flex-1 break-words">{p.item}</span>
-              <span className="shrink-0 tabular-nums">{fmtUsd(p.value_cents)}</span>
+              <span className="shrink-0 text-right tabular-nums">
+                {p.cost_cents > 0 ? `${fmtUsd(p.cost_cents)} cost` : "Donated"}
+                <span className="block text-xs text-[#1E3A5F]/65">{fmtUsd(p.value_cents)} retail</span>
+              </span>
               <button
                 type="button"
                 aria-label={`Remove ${p.item} from ${p.team} ${ordinal(p.place)}`}

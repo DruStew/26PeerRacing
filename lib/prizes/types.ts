@@ -13,8 +13,10 @@ export type PrizeListItem = {
   id: string;
   /** What the runner takes home, e.g. "Garmin Forerunner 265". */
   item: string;
-  /** Retail value, used for every "given back to runners" total. */
+  /** Retail value: the public number, used for every "given back to runners" total. */
   value_cents: number;
+  /** What we or the producer actually paid, used for the budget. 0 = donated. Never shown to runners. */
+  cost_cents: number;
   team: PrizeTeam;
   /** 1-based finishing place within the team. */
   place: number;
@@ -44,9 +46,14 @@ export function validatePrizeList(
     }
     const valueCents = Math.round(Number(row.value_cents));
     if (!Number.isFinite(valueCents) || valueCents <= 0) {
-      return { ok: false, error: `${name} needs a value so it counts toward what was given back.` };
+      return { ok: false, error: `${name} needs a retail value so it counts toward what was given back.` };
     }
     if (valueCents > MAX_VALUE_CENTS) return { ok: false, error: `${name} has a value over $100,000.` };
+    const costCents = typeof row.cost_cents === "number" ? Math.round(row.cost_cents) : NaN;
+    if (!Number.isFinite(costCents) || costCents < 0) {
+      return { ok: false, error: `${name} needs its actual cost. Enter 0 if it was donated.` };
+    }
+    if (costCents > MAX_VALUE_CENTS) return { ok: false, error: `${name} has a cost over $100,000.` };
     if (!isPrizeTeam(row.team)) return { ok: false, error: `${name} needs a team.` };
     if (PRIZE_TEAMS.indexOf(row.team) >= teamCount) {
       return {
@@ -63,7 +70,7 @@ export function validatePrizeList(
     const givenId = typeof row.id === "string" ? row.id.slice(0, 64) : "";
     const id = givenId && !ids.has(givenId) ? givenId : `prize-${i + 1}-${ids.size}`;
     ids.add(id);
-    prizes.push({ id, item, value_cents: valueCents, team: row.team, place });
+    prizes.push({ id, item, value_cents: valueCents, cost_cents: costCents, team: row.team, place });
   }
   return { ok: true, prizes: sortPrizes(prizes) };
 }
@@ -76,6 +83,10 @@ export function sortPrizes<T extends { team: PrizeTeam; place: number; value_cen
       a.place - b.place ||
       b.value_cents - a.value_cents,
   );
+}
+
+export function totalPrizeCostCents(prizes: { cost_cents: number }[]): number {
+  return prizes.reduce((sum, p) => sum + p.cost_cents, 0);
 }
 
 export function totalPrizeValueCents(prizes: { value_cents: number }[]): number {

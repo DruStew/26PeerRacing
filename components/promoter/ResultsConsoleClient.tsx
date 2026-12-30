@@ -534,6 +534,7 @@ export function ResultsConsoleClient({
           <PrizeWinnersPanel
             matches={comp.prizes}
             valueCents={comp.prizeValueCents}
+            costCents={comp.prizeCostCents}
             raceLabel={selectedLabel}
             prizesOnly={comp.payoutFormat === "prizes"}
           />

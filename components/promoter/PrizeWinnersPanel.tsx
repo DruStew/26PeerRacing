@@ -11,11 +11,13 @@ import type { PrizeMatch } from "@/lib/prizes/match";
 export function PrizeWinnersPanel({
   matches,
   valueCents,
+  costCents,
   raceLabel,
   prizesOnly,
 }: {
   matches: PrizeMatch<AlgorithmEntry>[];
   valueCents: number;
+  costCents: number;
   raceLabel: string;
   prizesOnly: boolean;
 }) {
@@ -51,7 +53,7 @@ export function PrizeWinnersPanel({
         <div>
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Prize Winners</h2>
           <p className="mt-1 text-sm text-[#1E3A5F]/75">
-            {won} of {matches.length} prizes won, {fmtUsd(valueCents)} retail value
+            {won} of {matches.length} prizes won, {fmtUsd(valueCents)} retail value, {fmtUsd(costCents)} actual cost
           </p>
         </div>
         <button

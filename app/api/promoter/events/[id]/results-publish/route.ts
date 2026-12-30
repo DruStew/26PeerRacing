@@ -437,6 +437,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       payout_format: comp.payoutFormat,
       prizes_awarded_count: prizeRows.length,
       prize_value_cents: prizeValueCents,
+      prize_cost_cents: comp.prizeCostCents,
     },
     { onConflict: "distance_id" },
   );
