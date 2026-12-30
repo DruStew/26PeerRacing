@@ -19,6 +19,7 @@ import {
 } from "@/lib/results-console/compute";
 import { formatMs } from "@/lib/results-import/parse";
 import { PAYOUT_FORMAT_NAMES } from "@/lib/payout/formats";
+import { EmailRunnersPanel } from "@/components/promoter/EmailRunnersPanel";
 import { PrizeWinnersPanel } from "@/components/promoter/PrizeWinnersPanel";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { DivisionBadge, DIVISION_COLORS } from "@/components/results/DivisionBadge";
@@ -688,6 +689,14 @@ export function ResultsConsoleClient({
               <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
                 {publishNotice}
               </p>
+            ) : null}
+            {resultsPublishedAt ? (
+              <EmailRunnersPanel
+                key={selectedDistanceId}
+                eventId={eventId}
+                distanceId={selectedDistanceId}
+                publishedAt={resultsPublishedAt}
+              />
             ) : null}
           </section>
           )}

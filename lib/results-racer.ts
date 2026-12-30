@@ -157,12 +157,12 @@ export async function loadRacerResults(
   return results.sort((a, b) => (b.raceDate ?? "").localeCompare(a.raceDate ?? ""));
 }
 
-/** One published result owned by the racer, plus overall + division field sizes for context. */
+/** One published result owned by the racer. */
 export async function loadRacerResult(
   service: SupabaseClient,
   userId: string,
   resultId: string,
-): Promise<{ result: RacerResult; overallFinishers: number; divisionFinishers: number } | null> {
+): Promise<RacerResult | null> {
   const { data } = await service
     .from("results")
     .select(RESULT_COLUMNS)
@@ -172,31 +172,8 @@ export async function loadRacerResult(
     .maybeSingle();
 
   if (!data) return null;
-  const row = data as unknown as ResultRow;
-  const [decorated] = await decorateWithMeta(service, [row]);
-
-  const { count: overallFinishers } = await service
-    .from("results")
-    .select("id", { count: "exact", head: true })
-    .eq("distance_id", row.distance_id)
-    .eq("published", true);
-
-  let divisionFinishers = 0;
-  if (row.division) {
-    const { count } = await service
-      .from("results")
-      .select("id", { count: "exact", head: true })
-      .eq("distance_id", row.distance_id)
-      .eq("division", row.division)
-      .eq("published", true);
-    divisionFinishers = count ?? 0;
-  }
-
-  return {
-    result: decorated,
-    overallFinishers: overallFinishers ?? 0,
-    divisionFinishers,
-  };
+  const [decorated] = await decorateWithMeta(service, [data as unknown as ResultRow]);
+  return decorated;
 }
 
 /** All badges a racer has earned across events (trophy case). */
@@ -232,19 +209,5 @@ export async function loadRacerBadges(
   }));
 }
 
-/** H:MM:SS (or M:SS under an hour) from milliseconds. */
-export function formatFinishTime(ms: number | null): string {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return "—";
-  const totalSeconds = Math.round(ms / 1000);
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
+export { formatFinishTime, formatUsd } from "@/lib/result-format";
 export { ordinal } from "@/lib/ordinal";
-
-export function formatUsd(cents: number): string {
-  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
-}
