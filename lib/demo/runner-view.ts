@@ -28,8 +28,6 @@ export type DemoRunnerRaceResult = {
   militaryIncentiveDivision: string | null;
   militaryIncentivePlace: number | null;
   militaryIncentivePayoutCents: number;
-  /** Prize list items this runner won. */
-  prizes: Array<{ id: string; item: string }>;
   /** Why divisions could not be computed for this distance (too few finishers, etc.). */
   note: string | null;
 };
@@ -109,7 +107,6 @@ function emptyOutcome(overallFinishers: number, note: string | null): DistanceOu
     militaryIncentiveDivision: null,
     militaryIncentivePlace: null,
     militaryIncentivePayoutCents: 0,
-    prizes: [],
     note,
   };
 }
@@ -182,7 +179,6 @@ async function computeDistanceOutcomes(
       division: placing?.division ?? null,
       divisionPlace: placing?.place ?? null,
       payoutCents: Math.round(e.payout),
-      prizes: comp.prizes.filter((p) => p.winner?.id === e.id).map(({ prize }) => ({ id: prize.id, item: prize.item })),
     };
     comp.incentives.forEach((pool, i) => {
       const ip = incentivePlacing[i].get(e.id);

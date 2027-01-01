@@ -131,9 +131,11 @@ export function TeamReveal({ story: s }: { story: ResultStory }) {
                         <span className="font-display block break-words text-3xl font-semibold leading-tight">
                           {p.item}
                         </span>
-                        <span className="text-lg" style={{ color: theme.soft }}>
-                          {p.valueText} value
-                        </span>
+                        {p.valueText ? (
+                          <span className="text-lg" style={{ color: theme.soft }}>
+                            {p.valueText}
+                          </span>
+                        ) : null}
                       </li>
                     ))}
                   </ul>

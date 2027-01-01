@@ -9,7 +9,8 @@ import { calculateEventPayout } from "../../lib/payout/calculate";
 import { estimateTeamSizes, placesForTeamSize, topUpToEntryFee } from "../../lib/payout/formats";
 import { defaultDistancePayoutSettings } from "../../lib/payout/settings-map";
 import type { DistancePayoutSettingsRow, PayoutCalculationInput } from "../../lib/payout/types";
-import { validatePrizeList, type PrizeListItem } from "../../lib/prizes/types";
+import { matchPrizes } from "../../lib/prizes/match";
+import type { PrizeRule } from "../../lib/prizes/types";
 import { computeConsoleResults, type FinisherInput } from "../../lib/results-console/compute";
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -102,10 +103,10 @@ const field: FinisherInput[] = Array.from({ length: 100 }, (_, i) => ({
   timeS: Math.round(1200 + 14 * i + 260 * Math.sin((i / 100 - 0.5) * 3)),
   military: i % 7 === 0,
 }));
-const prizes: PrizeListItem[] = [
-  { id: "a", item: "Garmin watch", value_cents: 25000, cost_cents: 16000, team: "Bravo", place: 3 },
-  { id: "b", item: "Yeti cooler", value_cents: 30000, cost_cents: 20000, team: "Alpha", place: 50 },
-];
+const rule = (division: string | null, place: number, prize_name: string, cost_cents: number): PrizeRule => ({
+  category: "main", division, place, sort_order: 0, prize_name, cost_cents, retail_value_cents: cost_cents * 2,
+});
+const prizes = [rule(null, 1, "Yeti cooler", 20000), rule("Bravo", 3, "Garmin watch", 16000), rule("Echo", 12, "Shoes", 9000)];
 const run = (over: Partial<DistancePayoutSettingsRow>) => {
   const r = computeConsoleResults({
     rows: field,
@@ -120,13 +121,23 @@ const run = (over: Partial<DistancePayoutSettingsRow>) => {
   return r;
 };
 
-const prizesOnly = run({ payout_format: "prizes", prizes, female_incentive_cents: 10000, elite_division_carve_cents: 5000 });
+const prizesOnly = run({ cash_payouts_enabled: false, female_incentive_cents: 10000, elite_division_carve_cents: 5000 });
+const cashRace = run({});
 assert.equal(prizesOnly.totalMainPaidCents + prizesOnly.totalIncentivePaidCents, 0);
-const garmin = prizesOnly.prizes.find((p) => p.prize.id === "a")!;
+assert.equal(prizesOnly.racersPotCents, cashRace.racersPotCents, "the racers pot stays whole as the prize budget");
+assert.equal(prizesOnly.producerCents, cashRace.producerCents, "the prize budget is not split with the producer");
+const matches = matchPrizes(prizes, "main", prizesOnly.main.winners);
+assert.equal(matches.length, 7, "a shared prize goes to every team");
+const garmin = matches.find((m) => m.prize.prize_name === "Garmin watch")!;
 assert.equal(garmin.winner?.id, prizesOnly.main.winners.get("Bravo")![2].id);
-assert.equal(prizesOnly.prizes.find((p) => p.prize.id === "b")!.winner, null);
-assert.equal(prizesOnly.prizeCostCents, 16000);
-assert.equal(prizesOnly.prizeValueCents, 25000, "an unclaimed prize is not counted as given back");
+const [emptySpot] = matchPrizes([rule("Alpha", 2, "Hat", 0)], "main", new Map([["Alpha", ["only runner"]]]));
+assert.equal(emptySpot.winner, null);
+
+// A guaranteed purse pays out in full under both formats.
+for (const payout_format of ["even", "team_size"] as const) {
+  const r = run({ payout_format, cash_payout_mode: "guaranteed", guaranteed_cash_payout_cents: 750_000, female_incentive_cents: 50_000 });
+  assert.equal(r.totalMainPaidCents + r.totalIncentivePaidCents, 750_000, `guaranteed ${payout_format}`);
+}
 
 const bySize = run({ payout_format: "team_size" });
 assert.equal(bySize.totalMainPaidCents, bySize.racersPotCents, "team size pays out the whole racers pot");
@@ -134,24 +145,5 @@ for (const [team, runners] of bySize.main.winners) {
   assert.equal(bySize.payoutByDivision.get(team)!.runnerCount, runners.length);
   assert.equal(runners.filter((e) => e.payout > 0).length, placesForTeamSize(runners.length));
 }
-
-// Every prize must have a name, a value, and a team this race really has.
-const ok = { id: "x", item: "Shoes", value_cents: 18000, cost_cents: 0, team: "Bravo", place: 1 };
-assert.ok(validatePrizeList([ok], 5).ok);
-for (const bad of [
-  { ...ok, item: " " },
-  { ...ok, value_cents: 0 },
-  { ...ok, value_cents: "abc" },
-  { ...ok, cost_cents: undefined },
-  { ...ok, cost_cents: null },
-  { ...ok, cost_cents: -1 },
-  { ...ok, team: "Zulu" },
-  { ...ok, place: 0 },
-  { ...ok, place: 1.5 },
-  null,
-]) {
-  assert.equal(validatePrizeList([bad], 5).ok, false, JSON.stringify(bad));
-}
-assert.equal(validatePrizeList([ok], 1).ok, false, "a one-team race cannot have a Bravo prize");
 
 console.log("Payout format, top-up, and prize checks passed.");

@@ -2,8 +2,6 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { loadPrizeAwardsForResults, type PrizeAward } from "@/lib/prizes/awards";
-
 /**
  * Racer-facing results + trophy case loaders. Always scope every query by the
  * authenticated user's id — these run with the service role so the caller MUST
@@ -31,8 +29,16 @@ export type RacerResult = {
   militaryIncentiveDivision: string | null;
   militaryIncentivePlace: number | null;
   militaryIncentivePayoutCents: number;
-  prizes: PrizeAward[];
   publishedAt: string | null;
+  prizes: RacerPrizeAward[];
+};
+
+export type RacerPrizeAward = {
+  id: string;
+  category: "main" | "female" | "military";
+  name: string;
+  retailValueCents: number;
+  showRetailValue: boolean;
 };
 
 export type RacerBadge = {
@@ -72,7 +78,6 @@ function toRacerResult(
   row: ResultRow,
   ev: EventMeta | undefined,
   distanceLabel: string,
-  prizes: PrizeAward[],
 ): RacerResult {
   return {
     id: row.id,
@@ -95,8 +100,8 @@ function toRacerResult(
     militaryIncentiveDivision: row.military_incentive_division,
     militaryIncentivePlace: row.military_incentive_place,
     militaryIncentivePayoutCents: row.military_incentive_payout_cents ?? 0,
-    prizes,
     publishedAt: row.published_at,
+    prizes: [],
   };
 }
 
@@ -113,13 +118,15 @@ async function decorateWithMeta(
   const eventIds = [...new Set(rows.map((r) => r.event_id))];
   const distanceIds = [...new Set(rows.map((r) => r.distance_id))];
 
-  const [eventsRes, distancesRes, prizesByResult] = await Promise.all([
+  const resultIds = rows.map((row) => row.id);
+  const [eventsRes, distancesRes, prizesRes] = await Promise.all([
     service.from("events").select("id,name,race_date,city,state").in("id", eventIds),
     service.from("distances").select("id,label").in("id", distanceIds),
-    loadPrizeAwardsForResults(
-      service,
-      rows.map((r) => r.id),
-    ),
+    service
+      .from("published_prize_awards")
+      .select("id,result_id,category,prize_name,retail_value_cents,show_retail_value,award_order")
+      .in("result_id", resultIds)
+      .order("award_order"),
   ]);
 
   const eventById = new Map(
@@ -132,14 +139,27 @@ async function decorateWithMeta(
     ]),
   );
 
-  return rows.map((r) =>
-    toRacerResult(
-      r,
-      eventById.get(r.event_id),
-      distLabelById.get(r.distance_id) ?? "Race",
-      prizesByResult.get(r.id) ?? [],
-    ),
+  const decorated = rows.map((r) =>
+    toRacerResult(r, eventById.get(r.event_id), distLabelById.get(r.distance_id) ?? "Race"),
   );
+  const resultById = new Map(decorated.map((result) => [result.id, result]));
+  for (const prize of (prizesRes.data ?? []) as Array<{
+    id: string;
+    result_id: string;
+    category: "main" | "female" | "military";
+    prize_name: string;
+    retail_value_cents: number;
+    show_retail_value: boolean;
+  }>) {
+    resultById.get(prize.result_id)?.prizes.push({
+      id: prize.id,
+      category: prize.category,
+      name: prize.prize_name,
+      retailValueCents: prize.retail_value_cents,
+      showRetailValue: prize.show_retail_value,
+    });
+  }
+  return decorated;
 }
 
 /** All of a racer's published results, newest race first. */

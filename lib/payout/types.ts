@@ -3,7 +3,6 @@
  * Percentages in the schedule are fixed; producer-controlled inputs are all other fields.
  */
 
-import type { PrizeListItem } from "@/lib/prizes/types";
 import type { PayoutFormat } from "./formats";
 
 /** Column keys from the Payout Schedule tab (entrant-count brackets). */
@@ -22,10 +21,24 @@ export type PayoutBracketId =
   | "271-300";
 
 export type PayoutCalculationInput = {
+  /** False for a prizes-only race: nobody is paid cash and the racers pot is the prize budget. */
+  cashPayoutsEnabled?: boolean;
+  /** How the main purse is split across teams. Defaults to `even`. */
+  payoutFormat?: PayoutFormat;
+  /** Runners per team, fastest first. Needed by `team_size`; estimated from entry count when missing. */
+  teamSizes?: number[];
+  /** Lift checks below the entry fee out of the same team's 1st-place check. */
+  entryFeeTopUp?: boolean;
+  /** Entry-based uses the normal percentage waterfall; guaranteed fixes the complete cash purse. */
+  cashPayoutMode?: "entry_based" | "guaranteed";
+  /** Fixed total cash purse in guaranteed mode; incentives come off the top. */
+  guaranteedCashPayoutCents?: number;
   /** Paid entries counted toward the pot (manual or from reporting later). */
   entryCount: number;
   /** Weighted-average or primary distance entry fee in cents. */
   entryFeeCents: number;
+  /** Optional field size used only to select the payout schedule column. */
+  scheduleBracketEntryCount?: number;
   /** Processing / platform fee as a fraction of gross (e.g. 0.04 = 4%). */
   processingFeeFraction: number;
   /**
@@ -79,12 +92,6 @@ export type PayoutCalculationInput = {
   placesToPay: number;
   /** Optional labels for reporting (Division 1 …). */
   divisionLabels?: string[];
-  /** How the main purse is split across teams. Defaults to `even`. */
-  payoutFormat?: PayoutFormat;
-  /** Runners per team, fastest first. Needed by `team_size`; estimated from entry count when missing. */
-  teamSizes?: number[];
-  /** Lift checks below the entry fee out of the same team's 1st-place check. */
-  entryFeeTopUp?: boolean;
 };
 
 export type PlacePayoutLine = {
@@ -109,6 +116,9 @@ export type DivisionPayoutResult = {
 
 export type PayoutCalculationResult = {
   payoutFormat: PayoutFormat;
+  cashPayoutMode: "entry_based" | "guaranteed";
+  guaranteedCashPayoutCents: number;
+  companyFundedCashShortfallCents: number;
   bracketUsed: PayoutBracketId;
   grossPotCents: number;
   processingFeeCents: number;
@@ -169,6 +179,16 @@ export type PayoutCalculationResult = {
 /** Saved producer payout inputs for one distance (race). */
 export type DistancePayoutSettingsRow = {
   distance_id: string;
+  /** False for prize-only races; divisions still run but no cash reaches racer wallets. */
+  cash_payouts_enabled: boolean;
+  payout_format: PayoutFormat;
+  entry_fee_top_up: boolean;
+  cash_payout_mode: "entry_based" | "guaranteed";
+  guaranteed_cash_payout_cents: number;
+  marketing_entry_count: number | null;
+  marketing_entry_fee_cents: number | null;
+  marketing_female_entry_count: number | null;
+  marketing_military_entry_count: number | null;
   processing_fee_fraction: number;
   shootout_fraction: number;
   pr_holding_fraction: number;
@@ -193,10 +213,6 @@ export type DistancePayoutSettingsRow = {
   division_labels: string[] | null;
   entry_count_override: number | null;
   entry_fee_cents_override: number | null;
-  payout_format: PayoutFormat;
-  entry_fee_top_up: boolean;
-  /** Prize list for this distance; any format can carry prizes. */
-  prizes: PrizeListItem[];
   updated_at: string;
 };
 

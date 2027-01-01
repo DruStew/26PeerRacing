@@ -62,11 +62,10 @@ export function sampleStory(): ResultStory {
       prizes: [
         {
           id: "sample-prize",
-          resultId: you.id,
-          team: "Charlie",
-          place: 3,
-          item: "Engraved hard cooler",
-          valueCents: 25_000,
+          category: "main",
+          name: "Engraved hard cooler",
+          retailValueCents: 25_000,
+          showRetailValue: true,
         },
       ],
       publishedAt: null,

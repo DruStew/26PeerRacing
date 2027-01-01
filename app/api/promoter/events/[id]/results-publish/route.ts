@@ -6,6 +6,7 @@ import { loadFinishersForDistance } from "@/lib/results-console/finishers";
 import { buildPublication } from "@/lib/results-console/publication";
 import { DEMO_PUBLISH_BLOCKED, loadEventIsDemo } from "@/lib/demo/event";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
+import type { PrizeRule, PrizeSettings } from "@/lib/prizes/types";
 import { isPlatformAdminForPromoterTools } from "@/lib/promoter/event-access";
 import { gatePromoterEvent } from "@/lib/promoter/event-gate";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -23,6 +24,22 @@ const writeOutcome = (error: PostgrestError) =>
   error.code
     ? `Nothing was changed. (${error.message})`
     : "The connection dropped before we heard back. Refresh the page to see whether it went through.";
+
+/** Raised by the database when prizes already handed out would be lost. Its detail is how many. */
+const COMPLETED_PRIZES_CHANGED = "PRIZE";
+
+const completedPrizesResponse = (error: PostgrestError, consequence: string) => {
+  const count = Number(error.details) || 1;
+  return NextResponse.json(
+    {
+      ok: false,
+      code: "completed_prizes_changed",
+      completedAwardsAffected: count,
+      error: `${count} completed prize award${count === 1 ? "" : "s"} would ${consequence}`,
+    },
+    { status: 409 },
+  );
+};
 
 /**
  * POST { distance_id, action?: "publish" | "unpublish", min_percentile, max_percentile }
@@ -56,6 +73,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     min_percentile?: number;
     max_percentile?: number;
     force_unpublish?: boolean;
+    force_prize_republish?: boolean;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -107,7 +125,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const { error } = await service.rpc("unpublish_distance_results", {
       p_event_id: eventId,
       p_distance_id: distanceId,
+      p_replace_completed_prizes: body.force_prize_republish === true,
     });
+    if (error?.code === COMPLETED_PRIZES_CHANGED) {
+      return completedPrizesResponse(error, "be removed from the fulfillment log. Confirm unpublish to continue.");
+    }
     if (error) {
       return NextResponse.json(
         { ok: false, error: `Could not unpublish. ${writeOutcome(error)}` },
@@ -121,16 +143,31 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const maxPercentile = Math.min(100, Math.max(50, Number(body.max_percentile ?? 95)));
 
   // Money depends on all of these, so a failed read stops the publish instead of falling back.
-  const [loaded, settingsRes, entryCountRes] = await Promise.all([
+  const [loaded, settingsRes, prizeSettingsRes, entryCountRes] = await Promise.all([
     loadFinishersForDistance(service, eventId, distanceId),
     service.from("distance_payout_settings").select("*").eq("distance_id", distanceId).maybeSingle(),
+    service.from("distance_prize_settings").select("*").eq("distance_id", distanceId).maybeSingle(),
+    // Only paid runners who checked in fund the pot.
     service
       .from("entries")
       .select("id", { count: "exact", head: true })
       .eq("event_id", eventId)
-      .eq("distance_id", distanceId),
+      .eq("distance_id", distanceId)
+      .eq("entry_kind", "paid")
+      .eq("eligible", true)
+      .not("paid_at", "is", null)
+      .not("kiosk_checked_in_at", "is", null),
   ]);
-  const readError = loaded.error ?? settingsRes.error ?? entryCountRes.error;
+  const prizeSettings = prizeSettingsRes.data as PrizeSettings | null;
+  const prizeRulesRes = prizeSettings
+    ? await service
+        .from("distance_prize_rules")
+        .select("id,category,division,place,sort_order,prize_name,cost_cents,retail_value_cents")
+        .eq("distance_id", distanceId)
+        .eq("config_id", prizeSettings.current_config_id)
+    : { data: [], error: null };
+  const readError =
+    loaded.error ?? settingsRes.error ?? prizeSettingsRes.error ?? prizeRulesRes.error ?? entryCountRes.error;
   if (readError) {
     return NextResponse.json(
       { ok: false, error: `Could not load the race. Nothing was changed. (${readError.message})` },
@@ -151,9 +188,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     settings: settingsRes.data as DistancePayoutSettingsRow | null,
     distanceId,
     liveFeeCents: Math.max(0, entry_fee_cents ?? 0),
-    registeredEntryCount: entryCountRes.count,
+    registeredEntryCount: entryCountRes.count ?? 0,
     minPercentile,
     maxPercentile,
+    prizeCategories: {
+      female: prizeSettings?.female_prizes_enabled === true,
+      military: prizeSettings?.military_prizes_enabled === true,
+    },
   });
   if ("error" in comp) {
     return NextResponse.json({ ok: false, error: comp.error }, { status: 400 });
@@ -167,13 +208,19 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     distanceLabel: label ?? "Race",
     promoterId: gated.event.promoter_id,
     publishedAt,
+    prizeSettings,
+    prizeRules: (prizeRulesRes.data ?? []) as PrizeRule[],
   });
 
   const { error } = await service.rpc("publish_distance_results", {
     p_event_id: eventId,
     p_distance_id: distanceId,
     p_publication: publication,
+    p_replace_completed_prizes: body.force_prize_republish === true,
   });
+  if (error?.code === COMPLETED_PRIZES_CHANGED) {
+    return completedPrizesResponse(error, "change. Confirm the re-publish to continue.");
+  }
   if (error) {
     return NextResponse.json(
       { ok: false, error: `Could not publish. ${writeOutcome(error)}` },

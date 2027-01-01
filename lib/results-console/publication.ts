@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { countChecksFromResults } from "@/lib/admin/load-finance-stats";
 import type { ConsoleComputation } from "@/lib/results-console/compute";
 import type { FinisherRow } from "@/lib/results-console/finishers";
+import { rulesForPlacement, type PrizeCategory, type PrizeRule, type PrizeSettings } from "@/lib/prizes/types";
 
 /**
  * Turns a computed race into the exact rows to store. The database function
@@ -19,6 +20,8 @@ export function buildPublication(
     distanceLabel: string;
     promoterId: string | null;
     publishedAt: string;
+    prizeSettings: PrizeSettings | null;
+    prizeRules: PrizeRule[];
   },
 ) {
   // Algorithm entries carry prId ?? entryId as their id.
@@ -36,13 +39,12 @@ export function buildPublication(
 
   const badges: Record<string, unknown>[] = [];
   const walletCredits: Array<{ user_id: string; amount_cents: number } & Record<string, unknown>> = [];
-  const resultIdByAlgoId = new Map<string, string>();
+  const prizes: Array<{ cost_cents: number; retail_value_cents: number } & Record<string, unknown>> = [];
 
   const results = comp.entries.map((e) => {
     const f = finisherByAlgoId.get(e.id);
     const placing = mainPlacing.get(e.id);
     const id = randomUUID();
-    resultIdByAlgoId.set(e.id, id);
 
     const row = {
       id,
@@ -78,7 +80,27 @@ export function buildPublication(
         payout_cents: payout,
       });
     };
+    const awardPrizes = (category: PrizeCategory, division: string, place: number) => {
+      if (!race.prizeSettings?.[`${category}_prizes_enabled`]) return;
+      rulesForPlacement(race.prizeRules, category, division, place).forEach((rule, awardOrder) =>
+        prizes.push({
+          id: randomUUID(),
+          result_id: id,
+          entry_id: f?.entryId ?? null,
+          category,
+          division,
+          place,
+          award_order: awardOrder,
+          prize_name: rule.prize_name,
+          cost_cents: rule.cost_cents,
+          retail_value_cents: rule.retail_value_cents,
+          show_retail_value: race.prizeSettings?.show_individual_retail_values === true,
+          show_total_award_value: race.prizeSettings?.show_total_award_value !== false,
+        }),
+      );
+    };
     if (placing) {
+      awardPrizes("main", placing.division, placing.place);
       awardBadge(
         `division_${placing.division.toLowerCase()}`,
         `Team ${placing.division}`,
@@ -94,6 +116,7 @@ export function buildPublication(
       wonCents += payout;
       const ip = incentivePlacing[i].get(e.id);
       if (!ip) return;
+      awardPrizes(pool.key, ip.division, ip.place);
       if (pool.key === "female") {
         row.female_incentive_division = ip.division;
         row.female_incentive_place = ip.place;
@@ -143,14 +166,8 @@ export function buildPublication(
     });
   }
 
-  const prizes = comp.prizes.flatMap(({ prize, winner }) => {
-    const resultId = winner ? resultIdByAlgoId.get(winner.id) : undefined;
-    if (!resultId) return [];
-    return [
-      { result_id: resultId, team: prize.team, place: prize.place, item: prize.item, value_cents: prize.value_cents },
-    ];
-  });
-  const prizeValueCents = prizes.reduce((sum, p) => sum + p.value_cents, 0);
+  const prizeCostCents = prizes.reduce((sum, p) => sum + p.cost_cents, 0);
+  const prizeRetailValueCents = prizes.reduce((sum, p) => sum + p.retail_value_cents, 0);
 
   return {
     /** Sent to the database as is. */
@@ -172,10 +189,12 @@ export function buildPublication(
         racers_pot_cents: comp.racersPotCents,
         total_runner_payout_cents: comp.totalMainPaidCents + comp.totalIncentivePaidCents,
         checks_paid_count: countChecksFromResults(results),
-        payout_format: comp.payoutFormat,
-        prizes_awarded_count: prizes.length,
-        prize_value_cents: prizeValueCents,
-        prize_cost_cents: comp.prizeCostCents,
+        prize_cost_cents: prizeCostCents,
+        prize_retail_value_cents: prizeRetailValueCents,
+        prize_award_count: prizes.length,
+        cash_payout_mode: comp.cashPayoutMode,
+        guaranteed_cash_payout_cents: comp.guaranteedCashPayoutCents,
+        company_funded_cash_shortfall_cents: comp.companyFundedCashShortfallCents,
       },
       shootout: {
         promoter_id: race.promoterId,
@@ -195,8 +214,9 @@ export function buildPublication(
       racersPaid,
       walletCreditedCents,
       promoterCreditedCents,
-      prizesAwarded: prizes.length,
-      prizeValueCents,
+      prizeAwardsWritten: prizes.length,
+      prizeCostCents,
+      prizeRetailValueCents,
     },
   };
 }

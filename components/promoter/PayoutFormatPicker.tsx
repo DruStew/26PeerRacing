@@ -1,10 +1,14 @@
 "use client";
 
-import { fmtUsd } from "@/components/promoter/payout-fields";
 import { DIVISION_COLORS } from "@/components/results/DivisionBadge";
 import { PAYOUT_FORMAT_NAMES, type PayoutFormat } from "@/lib/payout/formats";
 import type { DivisionPayoutResult, PayoutCalculationResult } from "@/lib/payout/types";
-import { totalPrizeCostCents, totalPrizeValueCents, type PrizeListItem } from "@/lib/prizes/types";
+
+/** The two cash formats, plus the race that pays no cash. */
+export type PayoutChoice = PayoutFormat | "prizes";
+
+const fmtUsd = (cents: number) =>
+  (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /** Whole dollars keep both formats side by side on a phone; exact checks are listed further down. */
 const fmtWhole = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
@@ -31,7 +35,7 @@ function TeamMoney({ team, selected }: { team: DivisionPayoutResult; selected: b
  * numbers, plus the prizes-only choice.
  */
 export function PayoutFormatPicker({
-  format,
+  choice,
   onChange,
   even,
   teamSize,
@@ -41,9 +45,10 @@ export function PayoutFormatPicker({
   entryFeeTopUp,
   onChangeEntryFeeTopUp,
   prizes,
+  prizeBudgetCents,
 }: {
-  format: PayoutFormat;
-  onChange: (format: PayoutFormat) => void;
+  choice: PayoutChoice;
+  onChange: (choice: PayoutChoice) => void;
   even: PayoutCalculationResult;
   teamSize: PayoutCalculationResult;
   /** Team that receives the flat-dollar add-on. */
@@ -52,23 +57,22 @@ export function PayoutFormatPicker({
   entryFeeCents: number;
   entryFeeTopUp: boolean;
   onChangeEntryFeeTopUp: (on: boolean) => void;
-  prizes: PrizeListItem[];
+  /** Totals of the saved prize schedule across every team. */
+  prizes: { costCents: number; retailValueCents: number; awardCount: number; noCostCount: number };
+  /** Racers pot plus added money. Only used for a prizes-only race. */
+  prizeBudgetCents: number;
 }) {
   const addOnCents = even.eliteDivisionCarveCents;
   const addOn = addOnCents > 0 ? `, plus ${fmtUsd(addOnCents)} added to the ${addOnTeam} Team` : "";
-  /** Prizes-only races spend the runners' money on prizes. No incentives or add-on come out of it. */
-  const prizeBudgetCents = even.racersPotCents + even.trueAddedMoneyCents;
-  const prizeCostCents = totalPrizeCostCents(prizes);
-  const overBudget = prizeCostCents > prizeBudgetCents;
+  const overBudget = prizes.costCents > prizeBudgetCents;
 
-  const prizeRetailCents = totalPrizeValueCents(prizes);
-  const paying = format === "team_size" ? teamSize : even;
+  const paying = choice === "team_size" ? teamSize : even;
   const cashCents = paying.contestantPoolCents + paying.femaleIncentiveCents + paying.militaryIncentiveCents;
 
-  const options: { value: PayoutFormat; description: string }[] = [
-    { value: "even", description: `Equal money to each team${addOn}.` },
-    { value: "team_size", description: `Each team's money matches its share of the runners${addOn}.` },
-    { value: "prizes", description: "No cash. Runners win what is on your prize list." },
+  const options: { value: PayoutChoice; name: string; description: string }[] = [
+    { value: "even", name: PAYOUT_FORMAT_NAMES.even, description: `Equal money to each team${addOn}.` },
+    { value: "team_size", name: PAYOUT_FORMAT_NAMES.team_size, description: `Each team's money matches its share of the runners${addOn}.` },
+    { value: "prizes", name: "Prizes Only", description: "No cash. Runners win what is on your prize schedule." },
   ];
 
   return (
@@ -81,7 +85,7 @@ export function PayoutFormatPicker({
           <label
             key={o.value}
             className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 p-4 transition-colors focus-within:ring-2 focus-within:ring-[#E87722]/40 ${
-              format === o.value
+              choice === o.value
                 ? "border-[#E87722] bg-[#fff8f3]"
                 : "border-[#1E3A5F]/15 hover:border-[#1E3A5F]/40"
             }`}
@@ -90,19 +94,19 @@ export function PayoutFormatPicker({
               type="radio"
               name="payout-format"
               value={o.value}
-              checked={format === o.value}
+              checked={choice === o.value}
               onChange={() => onChange(o.value)}
               className="mt-1 h-4 w-4 shrink-0 accent-[#E87722]"
             />
             <span>
-              <span className="block font-semibold text-[#1E3A5F]">{PAYOUT_FORMAT_NAMES[o.value]}</span>
+              <span className="block font-semibold text-[#1E3A5F]">{o.name}</span>
               <span className="mt-0.5 block text-sm text-[#1E3A5F]/75">{o.description}</span>
             </span>
           </label>
         ))}
       </fieldset>
 
-      {format === "prizes" ? (
+      {choice === "prizes" ? (
         <div className="mt-4 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] px-4 py-3 text-sm text-[#1E3A5F]">
           <dl className="space-y-1.5">
             <div className="flex justify-between gap-4">
@@ -111,23 +115,33 @@ export function PayoutFormatPicker({
             </div>
             <div className="flex justify-between gap-4">
               <dt>Prizes, actual cost</dt>
-              <dd className="font-semibold tabular-nums">{fmtUsd(prizeCostCents)}</dd>
+              <dd className="font-semibold tabular-nums">{fmtUsd(prizes.costCents)}</dd>
             </div>
             <div className="flex justify-between gap-4 border-t border-[#1E3A5F]/15 pt-1.5 font-semibold">
               <dt>{overBudget ? "Over budget" : "Left to spend"}</dt>
               <dd className={`tabular-nums ${overBudget ? "text-red-700" : "text-emerald-800"}`}>
-                {fmtUsd(Math.abs(prizeBudgetCents - prizeCostCents))}
+                {fmtUsd(Math.abs(prizeBudgetCents - prizes.costCents))}
               </dd>
             </div>
             <div className="flex justify-between gap-4 pt-3">
               <dt>Retail value to promote</dt>
-              <dd className="font-semibold tabular-nums">{fmtUsd(prizeRetailCents)}</dd>
+              <dd className="font-semibold tabular-nums">{fmtUsd(prizes.retailValueCents)}</dd>
             </div>
           </dl>
           <p className="mt-2 text-xs leading-relaxed text-[#1E3A5F]/70">
             The budget is the runners&apos; share of entry fees plus any added money, for {entryCount}{" "}
-            {entryCount === 1 ? "entry" : "entries"}. Runners only ever see retail value.
+            {entryCount === 1 ? "entry" : "entries"}. Runners never see actual cost.
           </p>
+          {prizes.awardCount === 0 ? (
+            <p className="mt-2 text-xs font-semibold text-amber-900">
+              No prizes yet. Add them in the Prize Schedule below and save it to update this budget.
+            </p>
+          ) : prizes.noCostCount > 0 ? (
+            <p className="mt-2 text-xs font-semibold text-amber-900">
+              {prizes.noCostCount} {prizes.noCostCount === 1 ? "prize has" : "prizes have"} no cost entered. That is
+              right for donated prizes; otherwise add the cost in the Prize Schedule.
+            </p>
+          ) : null}
         </div>
       ) : (
         <>
@@ -161,8 +175,8 @@ export function PayoutFormatPicker({
                       {d.label}
                     </th>
                     <td className="px-2 py-2.5 sm:px-3 text-right align-top tabular-nums text-[#1E3A5F]">{d.runnerCount}</td>
-                    <TeamMoney team={even.divisions[i]} selected={format === "even"} />
-                    <TeamMoney team={d} selected={format === "team_size"} />
+                    <TeamMoney team={even.divisions[i]} selected={choice === "even"} />
+                    <TeamMoney team={d} selected={choice === "team_size"} />
                   </tr>
                 ))}
               </tbody>
@@ -183,15 +197,15 @@ export function PayoutFormatPicker({
             Size amounts will move on race day.
           </p>
 
-          {prizes.length > 0 ? (
+          {prizes.awardCount > 0 ? (
             <dl className="mt-4 space-y-1.5 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] px-4 py-3 text-sm text-[#1E3A5F]">
               <div className="flex justify-between gap-4">
                 <dt>What it costs: cash plus prizes at actual cost</dt>
-                <dd className="font-semibold tabular-nums">{fmtUsd(cashCents + prizeCostCents)}</dd>
+                <dd className="font-semibold tabular-nums">{fmtUsd(cashCents + prizes.costCents)}</dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt>What you promote: cash plus prizes at retail</dt>
-                <dd className="font-semibold tabular-nums">{fmtUsd(cashCents + prizeRetailCents)}</dd>
+                <dd className="font-semibold tabular-nums">{fmtUsd(cashCents + prizes.retailValueCents)}</dd>
               </div>
             </dl>
           ) : null}

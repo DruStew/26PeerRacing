@@ -195,7 +195,7 @@ export default async function MyResultsPage() {
                           ) : null}
                           {r.prizes.map((p) => (
                             <p key={p.id} className="break-words text-sm font-semibold text-[#1E3A5F] sm:max-w-48">
-                              Won {p.item}
+                              Won {p.name}
                             </p>
                           ))}
                           <span className="mt-1 inline-flex items-center text-sm font-semibold text-[#E87722] group-hover:underline">
