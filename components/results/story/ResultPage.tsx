@@ -85,7 +85,7 @@ export function ResultPage({ story: s }: { story: ResultStory }) {
               {s.prizes.map((p) => (
                 <li key={p.id} className="flex items-baseline justify-between gap-4">
                   <span className="min-w-0 break-words">{p.item}</span>
-                  <span className="shrink-0 text-lg tabular-nums">{p.valueText} value</span>
+                  {p.valueText ? <span className="shrink-0 text-lg tabular-nums">{p.valueText}</span> : null}
                 </li>
               ))}
             </ul>

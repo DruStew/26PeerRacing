@@ -5,10 +5,17 @@
 
 import assert from "node:assert/strict";
 
-import { defaultDistancePayoutSettings } from "../../lib/payout/settings-map";
+import { matchPrizes } from "../../lib/prizes/match";
+import type { PrizeRule } from "../../lib/prizes/types";
+import { defaultDistancePayoutSettings, payoutSettingsToCalculationInput } from "../../lib/payout/settings-map";
 import { teamsForFinishers } from "../../lib/payout/team-count";
 import type { DistancePayoutSettingsRow } from "../../lib/payout/types";
-import { computeConsoleResults, DIVISION_NAMES, type FinisherInput } from "../../lib/results-console/compute";
+import {
+  computeConsoleResults,
+  DIVISION_NAMES,
+  prizeAndTieWarnings,
+  type FinisherInput,
+} from "../../lib/results-console/compute";
 
 const runner = (i: number, timeMs: number): FinisherInput => ({
   id: `r${i}`,
@@ -91,11 +98,32 @@ for (const rows of [[runner(1, 2_500_400), runner(2, 2_500_100), ...slow], [runn
   const r = run(rows);
   assert.deepEqual(r.entries.slice(0, 2).map((e) => e.id), ["r2", "r1"]);
   assert.deepEqual(r.main.winners.get("Alpha")!.slice(0, 2).map((e) => e.id), ["r2", "r1"]);
-  assert.ok(!r.warnings.some((w) => w.includes("exact same time")));
+  assert.equal(prizeAndTieWarnings(r, [], []).length, 0);
 }
 // A true tie for a bigger check is flagged for the producer. One that decides nothing is not.
-const tied = (rows: FinisherInput[]) => run(rows).warnings.filter((w) => w.includes("exact same time")).length;
+const tied = (rows: FinisherInput[], prizes: PrizeRule[] = [], over = {}) => {
+  const r = run(rows, over);
+  return prizeAndTieWarnings(r, matchPrizes(prizes, "main", r.main.winners), prizes).length;
+};
 assert.equal(tied([runner(1, 2_500_000), runner(2, 2_500_000), ...slow]), 1);
 assert.equal(tied([runner(1, 2_500_000), runner(2, 2_600_000), ...slow, runner(50, 4_020_000)]), 0);
+// A tie for a prize is flagged too, and so is a prize for a team the race ended up without.
+const prize = (division: string | null): PrizeRule => ({
+  category: "main", division, place: 1, sort_order: 0, prize_name: "Cooler", cost_cents: 0, retail_value_cents: 100,
+});
+const noCash = { cash_payouts_enabled: false };
+const tie = [runner(1, 2_500_000), runner(2, 2_500_000), ...slow];
+assert.equal(tied(tie, [], noCash), 0);
+assert.equal(tied(tie, [prize(null)], noCash), 1);
+assert.equal(tied(slow, [prize("Bravo"), prize("Delta")], noCash), 1);
+
+// Event pages estimate the count from the modeled field.
+const modeled = (over: Partial<DistancePayoutSettingsRow>) =>
+  payoutSettingsToCalculationInput(
+    { ...defaultDistancePayoutSettings("d"), updated_at: "", marketing_entry_count: 40, ...over },
+    { entryCount: 0, entryFeeCents: 5000 },
+  ).divisionCount;
+assert.equal(modeled({}), 4);
+assert.equal(modeled({ team_count_mode: "manual", division_count: 3 }), 3);
 
 console.log("Team count, empty team, and same-second checks passed.");

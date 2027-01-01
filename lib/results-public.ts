@@ -2,7 +2,6 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { loadPrizeAwardsForDistance, type PrizeAward } from "@/lib/prizes/awards";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 /**
@@ -28,7 +27,17 @@ export type PublicFinisher = {
   militaryIncentiveDivision: string | null;
   militaryIncentivePlace: number | null;
   militaryIncentivePayoutCents: number;
-  prizes: PrizeAward[];
+  prizes: PublicPrizeAward[];
+};
+
+export type PublicPrizeAward = {
+  id: string;
+  category: "main" | "female" | "military";
+  division: string;
+  place: number;
+  name: string;
+  retailValueCents: number;
+  showRetailValue: boolean;
 };
 
 export type PublicDivision = {
@@ -60,8 +69,9 @@ export type PublicResults = {
   totalFinishers: number;
   totalPayoutCents: number;
   checksPaid: number;
-  prizesWon: number;
-  prizeValueCents: number;
+  prizeAwardCount: number;
+  totalPrizeRetailValueCents: number;
+  showTotalAwardValue: boolean;
   minHours: number;
   maxHours: number;
 };
@@ -89,7 +99,7 @@ const RESULT_COLUMNS =
   "female_incentive_division,female_incentive_place,female_incentive_payout_cents," +
   "military_incentive_division,military_incentive_place,military_incentive_payout_cents";
 
-function toFinisher(row: ResultRow, prizes: PrizeAward[]): PublicFinisher {
+function toFinisher(row: ResultRow): PublicFinisher {
   return {
     id: row.id,
     bib: row.bib,
@@ -106,7 +116,7 @@ function toFinisher(row: ResultRow, prizes: PrizeAward[]): PublicFinisher {
     militaryIncentiveDivision: row.military_incentive_division,
     militaryIncentivePlace: row.military_incentive_place,
     militaryIncentivePayoutCents: row.military_incentive_payout_cents ?? 0,
-    prizes,
+    prizes: [],
   };
 }
 
@@ -159,12 +169,44 @@ export async function loadPublicResults(
   if (error) throw new Error(`Could not load results: ${error.message}`);
   if (rows.length === 0) return null;
 
-  const awards = await loadPrizeAwardsForDistance(supabase, distanceId);
-  const awardsByResult = new Map<string, PrizeAward[]>();
-  for (const award of awards) {
-    awardsByResult.set(award.resultId, [...(awardsByResult.get(award.resultId) ?? []), award]);
+  const finishers = rows.map(toFinisher);
+  // By distance, not by a list of result ids: a big race would make that list too long to send.
+  const { data: prizeData, error: prizeError } = await fetchAllRows<{
+    id: string;
+    result_id: string;
+    category: "main" | "female" | "military";
+    division: string;
+    place: number;
+    prize_name: string;
+    retail_value_cents: number;
+    show_retail_value: boolean;
+    show_total_award_value: boolean;
+  }>((from, to) =>
+    supabase
+      .from("published_prize_awards")
+      .select("id,result_id,category,division,place,award_order,prize_name,retail_value_cents,show_retail_value,show_total_award_value")
+      .eq("distance_id", distanceId)
+      .order("category")
+      .order("place")
+      .order("award_order")
+      .order("id")
+      .range(from, to),
+  );
+  // A failed read hides prizes rather than the results.
+  if (prizeError) console.error("Could not load prize awards", prizeError.message);
+  const prizeRows = prizeData ?? [];
+  const finisherById = new Map(finishers.map((finisher) => [finisher.id, finisher]));
+  for (const prize of prizeRows) {
+    finisherById.get(prize.result_id)?.prizes.push({
+      id: prize.id,
+      category: prize.category,
+      division: prize.division,
+      place: prize.place,
+      name: prize.prize_name,
+      retailValueCents: prize.retail_value_cents,
+      showRetailValue: prize.show_retail_value,
+    });
   }
-  const finishers = rows.map((row) => toFinisher(row, awardsByResult.get(row.id) ?? []));
 
   // Main divisions, ordered by the fastest band first.
   const byDivision = new Map<string, PublicFinisher[]>();
@@ -251,8 +293,9 @@ export async function loadPublicResults(
     totalFinishers: finishers.length,
     totalPayoutCents,
     checksPaid,
-    prizesWon: awards.length,
-    prizeValueCents: awards.reduce((s, a) => s + a.valueCents, 0),
+    prizeAwardCount: prizeRows.length,
+    totalPrizeRetailValueCents: prizeRows.reduce((sum, prize) => sum + prize.retail_value_cents, 0),
+    showTotalAwardValue: prizeRows.some((prize) => prize.show_total_award_value),
     minHours,
     maxHours,
   };

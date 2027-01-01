@@ -7,6 +7,7 @@ const nav = [
   { name: "Bulk import", href: "/admin/bulk-import" },
   { name: "Members", href: "/admin/members" },
   { name: "Memberships", href: "/admin/memberships" },
+  { name: "Race news list", href: "/admin/race-news" },
   { name: "Communications", href: "/admin/comms" },
 ] as const;
 

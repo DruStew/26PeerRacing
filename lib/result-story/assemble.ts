@@ -52,6 +52,13 @@ export function assembleResultStory(args: {
   const totalWon = money.reduce((s, m) => s + m.cents, 0);
   const totalWonText = totalWon > 0 ? formatUsd(totalWon) : null;
 
+  // The producer decides whether runners see what each prize is worth.
+  const prizes = r.prizes.map((p) => ({
+    id: p.id,
+    item: p.name,
+    valueText: p.showRetailValue && p.retailValueCents > 0 ? `${formatUsd(p.retailValueCents)} value` : null,
+  }));
+
   const poolText = (place: number | undefined, pool: string, cents: number) =>
     place == null ? null : `${ordinal(place).toUpperCase()} ${pool} POOL${cents > 0 ? ` · ${formatUsd(cents)}` : ""}`;
 
@@ -71,7 +78,7 @@ export function assembleResultStory(args: {
     teamSize,
     moneyLines: money.map((m) => ({ label: m.label, amountText: formatUsd(m.cents) })),
     totalWonText,
-    prizes: r.prizes.map((p) => ({ id: p.id, item: p.item, valueText: formatUsd(p.valueCents) })),
+    prizes,
     chart: buildFieldChart(field, r.id),
     rivals: buildRivals(field, r.id),
     champions: buildChampions(field),
@@ -93,7 +100,10 @@ export function assembleResultStory(args: {
       moneyLines:
         r.payoutCents > 0 && r.division
           ? [{ label: `TEAM ${r.division.toUpperCase()}`, amountText: formatUsd(r.payoutCents) }]
-          : [],
+          : // No cash on the team: the card shows the prize won there instead.
+            r.prizes
+              .filter((p) => p.category === "main" && r.division)
+              .map((p) => ({ label: "PRIZE", amountText: p.name })),
       totalWonText,
       sponsorLogoUrl,
     },

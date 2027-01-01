@@ -6,7 +6,6 @@ import { loadFinishersForDistance } from "@/lib/results-console/finishers";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { isValidBracketId } from "@/lib/payout/bracket";
 import { parsePayoutFormat } from "@/lib/payout/formats";
-import { validatePrizeList } from "@/lib/prizes/types";
 import { gatePromoterEvent } from "@/lib/promoter/event-gate";
 import { fetchAllRows, fetchByIds } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -74,7 +73,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const { data: entriesForCheckIn } = await fetchAllRows((from, to) =>
     service
       .from("entries")
-      .select("user_id,kiosk_checked_in_at,sex,active_or_retired_military")
+      .select("user_id,kiosk_checked_in_at,sex,active_or_retired_military,entry_kind,paid_at,eligible")
       .eq("event_id", eventId)
       .eq("distance_id", distanceId)
       .order("id")
@@ -89,6 +88,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     kiosk_checked_in_at: string | null;
     sex: string | null;
     active_or_retired_military: boolean | null;
+    entry_kind: string | null;
+    paid_at: string | null;
+    eligible: boolean | null;
   }[];
   const profileIds = [...new Set(entryRows.map((e) => e.user_id).filter((u): u is string => Boolean(u)))];
   const profilesRes = await fetchByIds(profileIds, (ids) =>
@@ -103,6 +105,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   let femaleEntryCount = 0;
   let militaryEntryCount = 0;
   let checkedInCount = 0;
+  let checkedInPaidCount = 0;
   let checkedInFemaleCount = 0;
   let checkedInMilitaryCount = 0;
   for (const r of entryRows) {
@@ -114,6 +117,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     if (isMilitary) militaryEntryCount += 1;
     if (!r.kiosk_checked_in_at) continue;
     checkedInCount += 1;
+    if (r.entry_kind === "paid" && r.paid_at && r.eligible !== false) checkedInPaidCount += 1;
     if (isFemale) checkedInFemaleCount += 1;
     if (isMilitary) checkedInMilitaryCount += 1;
   }
@@ -132,6 +136,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     femaleEntryCount,
     militaryEntryCount,
     checkedInCount,
+    checkedInPaidCount,
     checkedInFemaleCount,
     checkedInMilitaryCount,
   });
@@ -167,6 +172,14 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   }
 
   const defaults = defaultDistancePayoutSettings(distanceId);
+  const cash_payouts_enabled = body.cash_payouts_enabled !== false;
+  const payout_format = parsePayoutFormat(body.payout_format);
+  const entry_fee_top_up = body.entry_fee_top_up === true;
+  const cash_payout_mode = body.cash_payout_mode === "guaranteed" ? "guaranteed" : "entry_based";
+  const guaranteed_cash_payout_cents = Math.max(
+    0,
+    Math.round(Number(body.guaranteed_cash_payout_cents ?? 0)),
+  );
 
   const processing_fee_fraction = fractionFromPercentOrFraction(
     body,
@@ -226,14 +239,22 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     isValidBracketId(body.military_incentive_manual_bracket)
       ? body.military_incentive_manual_bracket
       : null;
-  const entry_count_override =
-    body.entry_count_override === null || body.entry_count_override === ""
+  const marketing_entry_count =
+    body.marketing_entry_count === null || body.marketing_entry_count === ""
       ? null
-      : Math.max(0, Math.floor(Number(body.entry_count_override)));
-  const entry_fee_cents_override =
-    body.entry_fee_cents_override === null || body.entry_fee_cents_override === ""
+      : Math.max(0, Math.floor(Number(body.marketing_entry_count)));
+  const marketing_entry_fee_cents =
+    body.marketing_entry_fee_cents === null || body.marketing_entry_fee_cents === ""
       ? null
-      : Math.max(0, Math.round(Number(body.entry_fee_cents_override)));
+      : Math.max(0, Math.round(Number(body.marketing_entry_fee_cents)));
+  const marketing_female_entry_count = Math.max(
+    0,
+    Math.floor(Number(body.marketing_female_entry_count ?? 0)),
+  );
+  const marketing_military_entry_count = Math.max(
+    0,
+    Math.floor(Number(body.marketing_military_entry_count ?? 0)),
+  );
 
   let division_labels: string[] | null = null;
   if (Array.isArray(body.division_labels)) {
@@ -258,22 +279,28 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
       { status: 400 },
     );
   }
-
-  const payout_format = parsePayoutFormat(body.payout_format);
-  // With an automatic count the race can still end up with any number of teams.
-  const prizeList = validatePrizeList(body.prizes ?? [], team_count_mode === "auto" ? 5 : division_count);
-  if (!prizeList.ok) {
-    return NextResponse.json({ ok: false, error: prizeList.error }, { status: 400 });
-  }
-  if (payout_format === "prizes" && prizeList.prizes.length === 0) {
+  if (
+    cash_payouts_enabled &&
+    cash_payout_mode === "guaranteed" &&
+    female_incentive_cents + military_incentive_cents > guaranteed_cash_payout_cents
+  ) {
     return NextResponse.json(
-      { ok: false, error: "Add at least one prize before saving a prizes-only race." },
+      { ok: false, error: "Female and military incentives cannot exceed the total guaranteed cash payout." },
       { status: 400 },
     );
   }
 
   const row: Omit<DistancePayoutSettingsRow, "updated_at"> = {
     ...defaults,
+    cash_payouts_enabled,
+    payout_format,
+    entry_fee_top_up,
+    cash_payout_mode,
+    guaranteed_cash_payout_cents,
+    marketing_entry_count,
+    marketing_entry_fee_cents,
+    marketing_female_entry_count,
+    marketing_military_entry_count,
     processing_fee_fraction,
     shootout_fraction,
     pr_holding_fraction,
@@ -299,11 +326,8 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     manual_bracket: schedule_mode === "manual" ? manual_bracket : null,
     places_to_pay,
     division_labels,
-    entry_count_override,
-    entry_fee_cents_override,
-    payout_format,
-    entry_fee_top_up: body.entry_fee_top_up === true,
-    prizes: prizeList.prizes,
+    entry_count_override: null,
+    entry_fee_cents_override: null,
   };
 
   const service = createServiceRoleSupabaseClient();

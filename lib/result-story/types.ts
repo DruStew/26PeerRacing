@@ -18,7 +18,7 @@ export type ResultStory = {
   teamSize: number;
   moneyLines: { label: string; amountText: string }[];
   totalWonText: string | null;
-  prizes: { id: string; item: string; valueText: string }[];
+  prizes: { id: string; item: string; valueText: string | null }[];
   chart: FieldChart;
   rivals: Rival[];
   champions: Champion[];

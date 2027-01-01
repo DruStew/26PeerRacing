@@ -3,14 +3,14 @@
  *
  * - `even`       Even Team Payouts (ETP): equal money to each team.
  * - `team_size`  Team Size Payouts (TSP): each team's money matches its share of the runners.
- * - `prizes`     Prizes only: no cash to runners, the prize list is the payout.
  *
+ * A prizes-only race is not a format: it is `cash_payouts_enabled = false`.
  * The add-on (elite carve) is a flat dollar amount in both cash formats.
  */
 
 import { PAYOUT_SPREAD_LOOKUP } from "@/lib/algorithm/master-calculator";
 
-export const PAYOUT_FORMATS = ["even", "team_size", "prizes"] as const;
+export const PAYOUT_FORMATS = ["even", "team_size"] as const;
 export type PayoutFormat = (typeof PAYOUT_FORMATS)[number];
 
 export function parsePayoutFormat(value: unknown): PayoutFormat {
@@ -20,7 +20,6 @@ export function parsePayoutFormat(value: unknown): PayoutFormat {
 export const PAYOUT_FORMAT_NAMES: Record<PayoutFormat, string> = {
   even: "Even Team Payouts",
   team_size: "Team Size Payouts",
-  prizes: "Prizes Only",
 };
 
 /** Share of each team that gets a check under Team Size Payouts. */

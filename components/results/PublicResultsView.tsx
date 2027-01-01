@@ -1,6 +1,6 @@
 import { DivisionBadge, DIVISION_COLORS } from "@/components/results/DivisionBadge";
-import { formatFinishTime, formatUsd, ordinal } from "@/lib/results-racer";
-import type { PublicDivision, PublicResults } from "@/lib/results-public";
+import { formatFinishTime, formatUsd } from "@/lib/results-racer";
+import type { PublicResults } from "@/lib/results-public";
 
 /** H:MM:SS axis label from a fractional-hours value. */
 function fmtHoursLabel(h: number): string {
@@ -19,7 +19,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
     <div className="space-y-8">
       {/* summary */}
       <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Racers</p>
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{r.totalFinishers}</p>
@@ -29,21 +29,22 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{r.divisions.length}</p>
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Checks paid</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Cash awards</p>
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{r.checksPaid}</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Prizes awarded</p>
+            <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{r.prizeAwardCount}</p>
           </div>
           <div className="rounded-lg border border-[#E87722]/30 bg-[#E87722]/5 px-3 py-2">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E87722]">
-              {r.prizesWon === 0 ? "Total payout" : r.totalPayoutCents > 0 ? "Cash and prizes" : "Prizes won"}
+              {r.showTotalAwardValue ? (r.totalPayoutCents > 0 ? "Cash and prizes" : "Prizes won") : "Cash payout"}
             </p>
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">
-              {formatUsd(r.totalPayoutCents + r.prizeValueCents)}
+              {formatUsd(r.totalPayoutCents + (r.showTotalAwardValue ? r.totalPrizeRetailValueCents : 0))}
             </p>
-            {r.prizesWon > 0 ? (
-              <p className="text-xs text-[#1E3A5F]/70">
-                {r.totalPayoutCents > 0 ? `${formatUsd(r.totalPayoutCents)} cash plus ` : ""}
-                {r.prizesWon} {r.prizesWon === 1 ? "prize" : "prizes"} at retail value
-              </p>
+            {r.showTotalAwardValue && r.totalPrizeRetailValueCents > 0 ? (
+              <p className="mt-1 text-[10px] text-[#1E3A5F]/60">Prize portion uses stated retail value.</p>
             ) : null}
           </div>
         </div>
@@ -56,7 +57,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
         <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Badges Awarded</h2>
           <p className="mt-1 text-xs text-[#1E3A5F]/65">
-            Every finisher earns their team badge; paid places also win money.
+            Every finisher earns their team badge; award places can win cash, prizes, or both.
           </p>
           <div className="mt-4 flex flex-wrap items-end gap-6">
             {r.divisions.map((d) => (
@@ -81,8 +82,6 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
         </section>
       ) : null}
 
-      {r.prizesWon > 0 ? <PrizeWinners divisions={r.divisions} /> : null}
-
       {/* main divisions */}
       <section className="space-y-4">
         <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Peer Teams</h2>
@@ -105,6 +104,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
                 runners={d.runners}
                 payoutOf={(f) => f.payoutCents}
                 placeOf={(f) => f.divisionPlace}
+                prizeCategory="main"
               />
             </div>
           ))}
@@ -133,6 +133,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
                     pool.key === "female" ? f.femaleIncentivePayoutCents : f.militaryIncentivePayoutCents
                   }
                   placeOf={(f) => (pool.key === "female" ? f.femaleIncentivePlace : f.militaryIncentivePlace)}
+                  prizeCategory={pool.key}
                 />
               </div>
             ))}
@@ -145,48 +146,16 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
   );
 }
 
-/** Who won what, team by team. */
-function PrizeWinners({ divisions }: { divisions: PublicDivision[] }) {
-  const teams = divisions.filter((d) => d.runners.some((f) => f.prizes.length > 0));
-  return (
-    <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
-      <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Prize Winners</h2>
-      <div className="mt-4 grid gap-6 sm:grid-cols-2">
-        {teams.map((d) => (
-          <div key={d.division}>
-            <p className="font-semibold" style={{ color: DIVISION_COLORS[d.division]?.dark }}>
-              {d.division} Team
-            </p>
-            <ul className="mt-1 divide-y divide-[#1E3A5F]/10 text-sm">
-              {d.runners.flatMap((f) =>
-                f.prizes.map((p) => (
-                  <li key={p.id} className="flex justify-between gap-4 py-2">
-                    <span className="min-w-0 text-[#1E3A5F]">
-                      <span className="font-semibold">{ordinal(p.place)}</span> {f.firstName} {f.lastName}
-                      <span className="block break-words text-[#1E3A5F]/70">{p.item}</span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-[#1E3A5F]">
-                      {formatUsd(p.valueCents)}
-                    </span>
-                  </li>
-                )),
-              )}
-            </ul>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function RunnerTable({
   runners,
   payoutOf,
   placeOf,
+  prizeCategory,
 }: {
   runners: PublicResults["finishers"];
   payoutOf: (f: PublicResults["finishers"][number]) => number;
   placeOf: (f: PublicResults["finishers"][number]) => number | null;
+  prizeCategory: "main" | "female" | "military";
 }) {
   return (
     <div className="mt-4 max-h-72 overflow-y-auto rounded-lg border border-[#1E3A5F]/10">
@@ -197,14 +166,15 @@ function RunnerTable({
             <th className="px-3 py-2 font-semibold">Bib</th>
             <th className="px-3 py-2 font-semibold">Runner</th>
             <th className="px-3 py-2 text-right font-semibold">Time</th>
-            <th className="px-3 py-2 text-right font-semibold">Payout</th>
+            <th className="px-3 py-2 text-right font-semibold">Awards</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[#1E3A5F]/10">
           {runners.map((f, idx) => {
             const amount = payoutOf(f);
+            const prizes = f.prizes.filter((prize) => prize.category === prizeCategory);
             return (
-              <tr key={f.id} className={amount > 0 ? "bg-[#fff9f5]" : undefined}>
+              <tr key={f.id} className={amount > 0 || prizes.length > 0 ? "bg-[#fff9f5]" : undefined}>
                 <td className="px-3 py-1.5 tabular-nums text-[#1E3A5F]/80">{placeOf(f) ?? idx + 1}</td>
                 <td className="px-3 py-1.5 font-mono text-xs text-[#1E3A5F]/70">{f.bib ?? "—"}</td>
                 <td className="px-3 py-1.5 text-[#1E3A5F]">
@@ -214,7 +184,16 @@ function RunnerTable({
                   {formatFinishTime(f.finishTimeMs)}
                 </td>
                 <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-[#1E3A5F]">
-                  {amount > 0 ? formatUsd(amount) : "—"}
+                  {amount > 0 ? <span className="block">{formatUsd(amount)}</span> : null}
+                  {prizes.map((prize) => (
+                    <span key={prize.id} className="block text-xs font-medium text-[#E87722]">
+                      {prize.name}
+                      {prize.showRetailValue && prize.retailValueCents > 0
+                        ? ` (${formatUsd(prize.retailValueCents)} value)`
+                        : ""}
+                    </span>
+                  ))}
+                  {amount <= 0 && prizes.length === 0 ? "—" : null}
                 </td>
               </tr>
             );
@@ -270,6 +249,11 @@ function FullFinisherList({ results }: { results: PublicResults }) {
                   <td className="px-3 py-1.5 font-mono text-xs text-[#1E3A5F]/70">{f.bib ?? "—"}</td>
                   <td className="px-3 py-1.5 text-[#1E3A5F]">
                     {f.firstName} {f.lastName}
+                    {f.prizes.length > 0 ? (
+                      <span className="mt-0.5 block text-[11px] font-medium text-[#E87722]">
+                        {f.prizes.map((prize) => prize.name).join(" · ")}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-[#1E3A5F]/80">
                     {formatFinishTime(f.finishTimeMs)}
