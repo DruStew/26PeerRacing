@@ -1,41 +1,34 @@
 import { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { PRIZE_CATEGORIES, type PrizeCategory, type PrizeRule } from "@/lib/prizes/types";
+import { gatePromoterEvent } from "@/lib/promoter/event-gate";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
 
 const DIVISIONS = new Set(["Alpha", "Bravo", "Charlie", "Delta", "Echo"]);
 
-async function gate(eventId: string, distanceId: string, supabase: SupabaseClient) {
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
-  if (!uid) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }) };
+/** Producer, Admin or Super Admin, and the distance belongs to the event. Returns the service client to use. */
+async function gate(eventId: string, distanceId: string) {
+  const gated = await gatePromoterEvent(eventId, await createServerSupabaseClient());
+  if (!gated.ok) return gated;
+  const service = createServiceRoleSupabaseClient();
+  if (!service) {
+    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Server is missing SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 }) };
   }
-  const { data: distance } = await supabase
+  const { data: distance } = await service
     .from("distances")
-    .select("id,event_id,results_published_at")
+    .select("id,results_published_at")
     .eq("id", distanceId)
     .eq("event_id", eventId)
     .maybeSingle();
   if (!distance) {
     return { ok: false as const, response: NextResponse.json({ ok: false, error: "Distance not found" }, { status: 404 }) };
   }
-  const [{ data: event }, { data: admin }] = await Promise.all([
-    supabase.from("events").select("promoter_id").eq("id", eventId).maybeSingle(),
-    supabase.from("roles").select("role").eq("user_id", uid).eq("role", "admin").maybeSingle(),
-  ]);
-  if (!event) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Event not found" }, { status: 404 }) };
-  }
-  const promoterId = (event as { promoter_id: string }).promoter_id;
-  if (promoterId !== uid && !admin) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 }) };
-  }
   return {
     ok: true as const,
+    service,
     resultsPublishedAt: (distance as { results_published_at: string | null }).results_published_at,
   };
 }
@@ -46,11 +39,11 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   if (!distanceId) {
     return NextResponse.json({ ok: false, error: "Missing distanceId query parameter." }, { status: 400 });
   }
-  const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, distanceId, supabase);
+  const gated = await gate(eventId, distanceId);
   if (!gated.ok) return gated.response;
+  const { service } = gated;
 
-  const { data: settings, error } = await supabase
+  const { data: settings, error } = await service
     .from("distance_prize_settings")
     .select("*")
     .eq("distance_id", distanceId)
@@ -59,7 +52,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 
   let rules: PrizeRule[] = [];
   if (settings) {
-    const { data, error: ruleError } = await supabase
+    const { data, error: ruleError } = await service
       .from("distance_prize_rules")
       .select("id,category,division,place,sort_order,prize_name,cost_cents,retail_value_cents")
       .eq("distance_id", distanceId)
@@ -86,9 +79,9 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   const distanceId = typeof body.distance_id === "string" ? body.distance_id.trim() : "";
   if (!distanceId) return NextResponse.json({ ok: false, error: "Missing distance_id." }, { status: 400 });
 
-  const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, distanceId, supabase);
+  const gated = await gate(eventId, distanceId);
   if (!gated.ok) return gated.response;
+  const { service } = gated;
 
   const rawRules = Array.isArray(body.rules) ? body.rules : [];
   if (rawRules.length > 300) {
@@ -103,7 +96,7 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     const place = Math.floor(Number(raw.place));
     const prizeName = String(raw.prize_name ?? "").trim();
     if (!PRIZE_CATEGORIES.includes(category) || (division !== null && !DIVISIONS.has(division))) {
-      return NextResponse.json({ ok: false, error: "A prize has an invalid category or division." }, { status: 400 });
+      return NextResponse.json({ ok: false, error: "A prize has an invalid category or team." }, { status: 400 });
     }
     if (place < 1 || place > 12 || !prizeName || prizeName.length > 160) {
       return NextResponse.json({ ok: false, error: "Prize names are required and places must be between 1 and 12." }, { status: 400 });
@@ -119,14 +112,14 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     });
   }
 
-  const { data: previous } = await supabase
+  const { data: previous } = await service
     .from("distance_prize_settings")
     .select("current_config_id")
     .eq("distance_id", distanceId)
     .maybeSingle();
   const configId = crypto.randomUUID();
   if (rules.length > 0) {
-    const { error: insertError } = await supabase.from("distance_prize_rules").insert(
+    const { error: insertError } = await service.from("distance_prize_rules").insert(
       rules.map((rule) => ({ ...rule, distance_id: distanceId, config_id: configId })),
     );
     if (insertError) return NextResponse.json({ ok: false, error: insertError.message }, { status: 500 });
@@ -147,18 +140,18 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     public_awards_display: publicAwardsDisplay,
     updated_at: updatedAt,
   };
-  const { data: settings, error: settingsError } = await supabase
+  const { data: settings, error: settingsError } = await service
     .from("distance_prize_settings")
     .upsert(settingsRow, { onConflict: "distance_id" })
     .select("*")
     .single();
   if (settingsError) {
-    await supabase.from("distance_prize_rules").delete().eq("distance_id", distanceId).eq("config_id", configId);
+    await service.from("distance_prize_rules").delete().eq("distance_id", distanceId).eq("config_id", configId);
     return NextResponse.json({ ok: false, error: settingsError.message }, { status: 500 });
   }
   const previousConfigId = (previous as { current_config_id?: string } | null)?.current_config_id;
   if (previousConfigId && previousConfigId !== configId) {
-    await supabase.from("distance_prize_rules").delete().eq("distance_id", distanceId).eq("config_id", previousConfigId);
+    await service.from("distance_prize_rules").delete().eq("distance_id", distanceId).eq("config_id", previousConfigId);
   }
 
   return NextResponse.json({

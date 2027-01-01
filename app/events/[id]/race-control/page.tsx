@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { RaceControlClient } from "@/components/timing/RaceControlClient";
 import { gateTimingPage } from "@/lib/timing/page-auth";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 export const dynamic = "force-dynamic";
 
@@ -20,11 +21,17 @@ export default async function RaceControlPage({ params }: { params: Promise<{ id
     await Promise.all([
       service.from("events").select("id,name,big_screen_public").eq("id", id).maybeSingle(),
       service.from("distances").select("id,label").eq("event_id", id).order("sort_order"),
-      service
-        .from("entries")
-        .select("id,first_name,last_name,assigned_bib,bib,distance_id")
-        .eq("event_id", id),
-      service.from("timing_tags").select("tag_id,entry_id").eq("event_id", id),
+      fetchAllRows((from, to) =>
+        service
+          .from("entries")
+          .select("id,first_name,last_name,assigned_bib,bib,distance_id")
+          .eq("event_id", id)
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows((from, to) =>
+        service.from("timing_tags").select("tag_id,entry_id").eq("event_id", id).order("tag_id").range(from, to),
+      ),
     ]);
   if (!event) notFound();
   const ev = event as { id: string; name: string; big_screen_public: boolean };

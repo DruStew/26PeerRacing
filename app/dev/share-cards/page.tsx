@@ -22,7 +22,7 @@ const SAMPLES: Array<{ title: string; data: ShareCardData }> = [
       overallText: "3RD OF 58 OVERALL",
       femalePoolText: "2ND FEMALE POOL · $180.00",
       militaryPoolText: "1ST MILITARY POOL · $240.00",
-      moneyLines: [{ label: "ALPHA DIVISION", amountText: "$412.00" }],
+      moneyLines: [{ label: "TEAM ALPHA", amountText: "$412.00" }],
       totalWonText: "$832.00",
       sponsorLogoUrl: null,
     },

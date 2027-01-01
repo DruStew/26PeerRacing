@@ -5,6 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { formatDistanceDisplay } from "@/lib/distance-display";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 type DistanceRow = {
   id: string;
@@ -63,7 +64,9 @@ export async function loadDemoRunnerContext(
     active_or_retired_military?: boolean | null;
   };
 
-  const { data: allEventEntries } = await admin.from("entries").select("*").eq("event_id", eventId);
+  const { data: allEventEntries } = await fetchAllRows((from, to) =>
+    admin.from("entries").select("*").eq("event_id", eventId).order("id").range(from, to),
+  );
   const entriesRaw = entriesForDemoPerson(allEventEntries ?? [], seedEntry).sort(
     (a, b) =>
       new Date(String((a as { created_at?: string }).created_at ?? 0)).getTime() -

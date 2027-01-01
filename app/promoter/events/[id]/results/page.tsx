@@ -70,7 +70,7 @@ export default async function EventResultsConsolePage({
           </h1>
           <p className="mt-2 text-sm text-[#1E3A5F]/75">{event.name}</p>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#1E3A5F]/70">
-            Run the Peer Racing algorithm on a race&apos;s finish times: divisions form from the field, badges and
+            Run the Peer Racing algorithm on a race&apos;s finish times: teams form from the field, badges and
             payouts fall into place, and you can tweak the percentile ends for outliers before publishing. Dollar
             amounts come from this distance&apos;s saved payout calculator settings.
           </p>

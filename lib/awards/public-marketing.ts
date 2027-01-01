@@ -134,7 +134,7 @@ export async function loadPublicAwardMarketing(
         result.cashPayoutMode === "guaranteed"
           ? result.guaranteedCashPayoutCents
           : result.totalContestantPayoutsCents + result.femaleIncentiveCents + result.militaryIncentiveCents;
-      cashPools = [{ title: "Division cash", divisions: publicDivisions(result.divisions) }];
+      cashPools = [{ title: "Team cash", divisions: publicDivisions(result.divisions) }];
       const female = publicDivisions(result.femaleIncentiveDivisions);
       const military = publicDivisions(result.militaryIncentiveDivisions);
       if (female.length > 0) cashPools.push({ title: "Female incentive cash", divisions: female });

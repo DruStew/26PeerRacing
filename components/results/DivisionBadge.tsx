@@ -41,12 +41,15 @@ export function DivisionBadge({
   variant = "main",
   size = 72,
   muted = false,
+  fluid = false,
 }: {
   division: string;
   variant?: BadgeVariant;
   /** Rendered width in px; height follows the artwork's aspect ratio. */
   size?: number;
   muted?: boolean;
+  /** Fill the parent's width instead of a fixed size; `size` is then the largest it gets. */
+  fluid?: boolean;
 }) {
   const src = BADGE_SRC[division];
   const chip = VARIANT_CHIP[variant];
@@ -56,11 +59,11 @@ export function DivisionBadge({
     <span className="inline-flex flex-col items-center gap-1">
       <Image
         src={src}
-        alt={`${division} division badge${variant !== "main" ? ` (${variant} pool)` : ""}`}
+        alt={`Team ${division} badge${variant !== "main" ? ` (${variant} pool)` : ""}`}
         width={size}
         height={size}
         className={`h-auto ${muted ? "opacity-40" : ""}`}
-        style={{ width: size }}
+        style={{ width: fluid ? "100%" : size }}
       />
       {chip ? (
         <span

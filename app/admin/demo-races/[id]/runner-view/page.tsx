@@ -86,7 +86,7 @@ export default async function DemoRunnerViewPage({
             shareResult.payoutCents > 0 && shareResult.division
               ? [
                   {
-                    label: `${shareResult.division.toUpperCase()} DIVISION`,
+                    label: `TEAM ${shareResult.division.toUpperCase()}`,
                     amountText: formatUsd(shareResult.payoutCents),
                   },
                 ]

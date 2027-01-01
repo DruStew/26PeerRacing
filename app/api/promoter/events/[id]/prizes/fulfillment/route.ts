@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { gatePromoterEvent } from "@/lib/promoter/event-gate";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -8,25 +8,11 @@ export const dynamic = "force-dynamic";
 
 const STATUSES = new Set(["awaiting_pickup", "picked_up", "shipped", "delivered", "waived", "forfeited"]);
 
-async function gate(eventId: string, distanceId: string, supabase: SupabaseClient) {
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
-  if (!uid) return { ok: false as const, response: NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }) };
-  const { data: event } = await supabase.from("events").select("promoter_id").eq("id", eventId).maybeSingle();
-  const { data: distance } = await supabase.from("distances").select("id").eq("id", distanceId).eq("event_id", eventId).maybeSingle();
-  const { data: admin } = await supabase.from("roles").select("role").eq("user_id", uid).eq("role", "admin").maybeSingle();
-  if (!event || !distance) return { ok: false as const, response: NextResponse.json({ ok: false, error: "Distance not found" }, { status: 404 }) };
-  if ((event as { promoter_id: string }).promoter_id !== uid && !admin) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 }) };
-  }
-  return { ok: true as const, uid };
-}
-
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id: eventId } = await ctx.params;
   const distanceId = new URL(request.url).searchParams.get("distanceId")?.trim() ?? "";
   const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, distanceId, supabase);
+  const gated = await gatePromoterEvent(eventId, supabase);
   if (!gated.ok) return gated.response;
   const service = createServiceRoleSupabaseClient();
   if (!service) return NextResponse.json({ ok: false, error: "Server configuration error" }, { status: 503 });
@@ -93,7 +79,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return NextResponse.json({ ok: false, error: "Invalid fulfillment update" }, { status: 400 });
   }
   const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, distanceId, supabase);
+  const gated = await gatePromoterEvent(eventId, supabase);
   if (!gated.ok) return gated.response;
   const service = createServiceRoleSupabaseClient();
   if (!service) return NextResponse.json({ ok: false, error: "Server configuration error" }, { status: 503 });
@@ -113,7 +99,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       status,
       note: typeof body.note === "string" ? body.note.trim().slice(0, 500) || null : null,
       fulfilled_at: complete ? new Date().toISOString() : null,
-      fulfilled_by: complete ? gated.uid : null,
+      fulfilled_by: complete ? gated.userId : null,
       updated_at: new Date().toISOString(),
     })
     .eq("award_id", awardId);

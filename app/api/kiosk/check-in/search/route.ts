@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { authKioskOrPromoterForEvent } from "@/lib/kiosk/auth-kiosk-or-promoter-event";
 import { countEntriesForKioskRow } from "@/lib/kiosk/match-profile-entries";
 import { searchProfilesForKiosk } from "@/lib/kiosk/search-profiles-for-kiosk";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,14 @@ export async function POST(request: Request) {
   const raw = (data ?? []) as Record<string, unknown>[];
 
   const [{ data: eventEntries }, { data: distRows }] = await Promise.all([
-    auth.admin.from("entries").select("user_id,email,distance_id").eq("event_id", eventId),
+    fetchAllRows((from, to) =>
+      auth.admin
+        .from("entries")
+        .select("user_id,email,distance_id")
+        .eq("event_id", eventId)
+        .order("id")
+        .range(from, to),
+    ),
     auth.admin.from("distances").select("id,label").eq("event_id", eventId),
   ]);
 

@@ -2,38 +2,17 @@ import { NextResponse } from "next/server";
 
 import { deriveKioskCode } from "@/lib/kiosk/derive-codes";
 import { ensureKioskRowForEvent, getServiceOrThrow } from "@/lib/kiosk/ensure-kiosk-row";
+import { gatePromoterEvent } from "@/lib/promoter/event-gate";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-
-async function assertPromoter(eventId: string, userId: string) {
-  const supabase = await createServerSupabaseClient();
-  const { data: event } = await supabase.from("events").select("promoter_id").eq("id", eventId).maybeSingle();
-  const promoterId = (event as { promoter_id?: string } | null)?.promoter_id;
-  if (promoterId === userId) return true;
-  const { data: adminRole } = await supabase
-    .from("roles")
-    .select("role")
-    .eq("user_id", userId)
-    .eq("role", "admin")
-    .maybeSingle();
-  return Boolean(adminRole);
-}
 
 /** GET: today's derived codes + terminal list (promoter only). */
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id: eventId } = await context.params;
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (!(await assertPromoter(eventId, user.id))) {
-    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
-  }
+  const gated = await gatePromoterEvent(eventId, supabase);
+  if (!gated.ok) return gated.response;
 
   let admin;
   try {
@@ -118,16 +97,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id: eventId } = await context.params;
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (!(await assertPromoter(eventId, user.id))) {
-    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
-  }
+  const gated = await gatePromoterEvent(eventId, supabase);
+  if (!gated.ok) return gated.response;
 
   let admin;
   try {

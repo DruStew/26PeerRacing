@@ -1,39 +1,15 @@
 import { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { defaultDistancePayoutSettings } from "@/lib/payout/settings-map";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { isValidBracketId } from "@/lib/payout/bracket";
 import { parsePayoutFormat } from "@/lib/payout/formats";
+import { gatePromoterEvent } from "@/lib/promoter/event-gate";
+import { fetchAllRows, fetchByIds } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
 export const dynamic = "force-dynamic";
-
-async function assertPromoterForEvent(eventId: string, userId: string, supabase: SupabaseClient) {
-  const { data: event, error } = await supabase
-    .from("events")
-    .select("id,promoter_id")
-    .eq("id", eventId)
-    .single();
-  if (error || !event) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Event not found" }, { status: 404 }) };
-  }
-  const promoterId = (event as { promoter_id: string }).promoter_id;
-  if (promoterId === userId) {
-    return { ok: true as const };
-  }
-  const { data: admin } = await supabase
-    .from("roles")
-    .select("role")
-    .eq("user_id", userId)
-    .eq("role", "admin")
-    .maybeSingle();
-  if (admin) {
-    return { ok: true as const };
-  }
-  return { ok: false as const, response: NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 }) };
-}
 
 function fractionFromPercentOrFraction(body: Record<string, unknown>, percentKey: string, fractionKey: string, fallback: number) {
   if (body[percentKey] !== undefined && body[percentKey] !== null && body[percentKey] !== "") {
@@ -52,13 +28,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   }
 
   const supabase = await createServerSupabaseClient();
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-
-  const gate = await assertPromoterForEvent(eventId, uid, supabase);
+  const gate = await gatePromoterEvent(eventId, supabase);
   if (!gate.ok) return gate.response;
 
   const { data: dist, error: distErr } = await supabase
@@ -88,7 +58,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 
   const suggestedFeeCents = Math.max(0, Math.round((dist as { entry_fee_cents: number }).entry_fee_cents ?? 0));
 
-  const { data: settings } = await supabase
+  // Past the gate above, so a Super Admin reads and saves the same settings a producer does.
+  const { data: settings } = await service
     .from("distance_payout_settings")
     .select("*")
     .eq("distance_id", distanceId)
@@ -97,11 +68,15 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   // Same two-step lookup as the check-in roster page (entries, then profiles by
   // user_id) — there is no PostgREST FK relationship between entries and profiles,
   // so an embedded join silently returns nothing.
-  const { data: entriesForCheckIn } = await service
-    .from("entries")
-    .select("user_id,kiosk_checked_in_at,sex,active_or_retired_military,entry_kind,paid_at,eligible")
-    .eq("event_id", eventId)
-    .eq("distance_id", distanceId);
+  const { data: entriesForCheckIn } = await fetchAllRows((from, to) =>
+    service
+      .from("entries")
+      .select("user_id,kiosk_checked_in_at,sex,active_or_retired_military,entry_kind,paid_at,eligible")
+      .eq("event_id", eventId)
+      .eq("distance_id", distanceId)
+      .order("id")
+      .range(from, to),
+  );
 
   const entryRows = (entriesForCheckIn ?? []) as {
     user_id: string | null;
@@ -113,10 +88,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     eligible: boolean | null;
   }[];
   const profileIds = [...new Set(entryRows.map((e) => e.user_id).filter((u): u is string => Boolean(u)))];
-  const profilesRes =
-    profileIds.length > 0
-      ? await service.from("profiles").select("id,sex,active_or_retired_military").in("id", profileIds)
-      : { data: [] };
+  const profilesRes = await fetchByIds(profileIds, (ids) =>
+    service.from("profiles").select("id,sex,active_or_retired_military").in("id", ids),
+  );
   const profileById = new Map(
     ((profilesRes.data ?? []) as { id: string; sex: string | null; active_or_retired_military: boolean | null }[]).map(
       (p) => [p.id, p],
@@ -165,13 +139,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 export async function PUT(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id: eventId } = await ctx.params;
   const supabase = await createServerSupabaseClient();
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-
-  const gate = await assertPromoterForEvent(eventId, uid, supabase);
+  const gate = await gatePromoterEvent(eventId, supabase);
   if (!gate.ok) return gate.response;
 
   let body: Record<string, unknown>;
@@ -287,7 +255,7 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   }
 
   if (elite_division_index >= division_count) {
-    return NextResponse.json({ ok: false, error: "Selected division must be within the number of divisions paid." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "The chosen team must be one of the teams being paid." }, { status: 400 });
   }
   if (schedule_mode === "manual" && !manual_bracket) {
     return NextResponse.json({ ok: false, error: "Manual schedule mode requires manual_bracket." }, { status: 400 });
@@ -354,7 +322,11 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
     entry_fee_cents_override: null,
   };
 
-  const { data, error } = await supabase
+  const service = createServiceRoleSupabaseClient();
+  if (!service) {
+    return NextResponse.json({ ok: false, error: "Server is missing SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 });
+  }
+  const { data, error } = await service
     .from("distance_payout_settings")
     .upsert(
       {

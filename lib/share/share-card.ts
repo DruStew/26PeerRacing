@@ -469,7 +469,7 @@ export async function renderShareCard(
     const money = data.moneyLines[0]?.amountText;
     rows.push({
       icon: "trophy",
-      label: `${data.division.toUpperCase()} DIVISION${money ? ` · ${money}` : ""}`,
+      label: `TEAM ${data.division.toUpperCase()}${money ? ` · ${money}` : ""}`,
       value: data.divisionPlaceText,
     });
   }
@@ -583,7 +583,7 @@ export function buildCaption(data: ShareCardData): string {
   if (data.timeText) bits.push(data.timeText);
   if (data.overallText) bits.push(data.overallText.toLowerCase());
   if (data.division && data.divisionPlaceText) {
-    bits.push(`${data.divisionPlaceText.toLowerCase()} in ${data.division}`);
+    bits.push(`${data.divisionPlaceText.toLowerCase()} on Team ${data.division}`);
   }
   if (data.totalWonText) bits.push(`won ${data.totalWonText} 💰`);
   return `${bits.join(" · ")} @peerracing #peerracing`;

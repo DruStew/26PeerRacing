@@ -634,7 +634,7 @@ export default async function EventPage({
                             ) : (
                               <p className="mt-1 text-xs text-[#1E3A5F]/70">
                                 This is the complete guaranteed cash purse. Female and military incentives shown below
-                                come off the top before main divisions split the remainder.
+                                come off the top before the teams split the remainder.
                               </p>
                             )}
                             {awards.cashFollowsTeamSize ? (
@@ -669,8 +669,8 @@ export default async function EventPage({
                             <p className="text-xs font-semibold uppercase tracking-wide text-[#E87722]">Prize line</p>
                             {awards.mainPrizeDivisionCount > 0 ? (
                               <p className="mt-1 text-sm font-semibold text-[#1E3A5F]">
-                                {awards.mainPrizeDivisionCount} pace-based divisions · Prizes through{" "}
-                                {ordinal(awards.mainPrizeMaxPlace)} in every division ·{" "}
+                                {awards.mainPrizeDivisionCount} pace-based teams · Prizes through{" "}
+                                {ordinal(awards.mainPrizeMaxPlace)} on every team ·{" "}
                                 {awards.mainPrizeWinningPlaces} prize-winning finishes across the field
                               </p>
                             ) : null}
@@ -681,7 +681,7 @@ export default async function EventPage({
                                     {prize.category === "main"
                                       ? prize.division
                                         ? `${prize.division} override`
-                                        : "All divisions"
+                                        : "All teams"
                                       : `${prize.category === "female" ? "Female" : "Military"} incentive${
                                           prize.division ? ` · ${prize.division} override` : ""
                                         }`}

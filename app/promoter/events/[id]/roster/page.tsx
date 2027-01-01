@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { EventNav } from "@/components/promoter/EventNav";
 import { LandingNavbar } from "@/components/landing/LandingNavbar";
 import { canManageEvent } from "@/lib/promoter/event-access";
+import { fetchAllRows, fetchByIds } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -78,12 +79,16 @@ export default async function EventRosterPage({ params }: { params: Promise<{ id
 
   const [{ data: distRaw }, { data: entriesRaw }] = await Promise.all([
     service.from("distances").select("id,label").eq("event_id", id).order("sort_order", { ascending: true }),
-    service
-      .from("entries")
-      .select(
-        "id,user_id,email,first_name,last_name,distance_id,entry_type,entry_kind,paid_at,assigned_bib,kiosk_checked_in_at,sex,active_or_retired_military",
-      )
-      .eq("event_id", id),
+    fetchAllRows((from, to) =>
+      service
+        .from("entries")
+        .select(
+          "id,user_id,email,first_name,last_name,distance_id,entry_type,entry_kind,paid_at,assigned_bib,kiosk_checked_in_at,sex,active_or_retired_military",
+        )
+        .eq("event_id", id)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
 
   const distances = (distRaw ?? []) as { id: string; label: string | null }[];
@@ -91,13 +96,12 @@ export default async function EventRosterPage({ params }: { params: Promise<{ id
   const entries = (entriesRaw ?? []) as EntryRow[];
 
   const userIds = [...new Set(entries.map((e) => e.user_id).filter((u): u is string => Boolean(u)))];
-  const profilesRes =
-    userIds.length > 0
-      ? await service
-          .from("profiles")
-          .select("id,first_name,last_name,email,phone,pr_id,sex,active_or_retired_military")
-          .in("id", userIds)
-      : { data: [] };
+  const profilesRes = await fetchByIds(userIds, (ids) =>
+    service
+      .from("profiles")
+      .select("id,first_name,last_name,email,phone,pr_id,sex,active_or_retired_military")
+      .in("id", ids),
+  );
   const profiles = new Map(((profilesRes.data ?? []) as ProfileRow[]).map((p) => [p.id, p]));
 
   // Group entries per runner (user_id, or email for legacy rows).

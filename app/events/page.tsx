@@ -392,15 +392,15 @@ export default async function EventsPage({
                                           {awards.cashMode
                                             ? `${awards.cashMode === "guaranteed" ? "Guaranteed" : "Estimated"} ${compactUsd(awards.cashHeadlineCents)} cash`
                                             : null}
-                                          {awards.cashMode && awards.prizes.length > 0 ? " + division prizes" : null}
-                                          {!awards.cashMode && awards.prizes.length > 0 ? "Division prizes" : null}
+                                          {awards.cashMode && awards.prizes.length > 0 ? " + team prizes" : null}
+                                          {!awards.cashMode && awards.prizes.length > 0 ? "Team prizes" : null}
                                         </p>
                                       ) : null}
                                       {awards && awards.mainPrizeDivisionCount > 0 ? (
                                         <>
                                           <p className="mt-1 text-[11px] font-semibold leading-snug text-[#1E3A5F] sm:text-xs">
-                                            {awards.mainPrizeDivisionCount} pace-based divisions · Prizes through{" "}
-                                            {ordinal(awards.mainPrizeMaxPlace)} in every division
+                                            {awards.mainPrizeDivisionCount} pace-based teams · Prizes through{" "}
+                                            {ordinal(awards.mainPrizeMaxPlace)} on every team
                                           </p>
                                           <p className="mt-0.5 text-[10px] leading-snug text-[#1E3A5F]/65">
                                             {awards.mainPrizeWinningPlaces} prize-winning finishes across the field—not

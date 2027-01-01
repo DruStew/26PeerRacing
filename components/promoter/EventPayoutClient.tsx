@@ -821,7 +821,7 @@ export function EventPayoutClient({
             <p className="text-xs font-semibold uppercase tracking-wide text-[#E87722]/80">Checks paid out</p>
             <p className="font-display mt-1 text-3xl font-bold text-[#1E3A5F]">{checksPaidCount}</p>
             <p className="mt-1 text-xs text-[#1E3A5F]/60">
-              Every paid place across all divisions and incentive pools.
+              Every paid place across all teams and incentive pools.
             </p>
           </div>
         </div>
@@ -932,7 +932,7 @@ export function EventPayoutClient({
               {form.cashPayoutMode === "guaranteed" ? (
                 <DollarField
                   label="Guaranteed total cash payout"
-                  hint="Complete cash purse. Female and military incentives come off the top; main divisions split the remainder."
+                  hint="Complete cash purse. Female and military incentives come off the top; the teams split the remainder."
                   cents={form.guaranteedCashPayoutCents}
                   onChangeCents={(n) =>
                     setForm((f) => (f ? { ...f, guaranteedCashPayoutCents: n } : f))
@@ -966,7 +966,7 @@ export function EventPayoutClient({
                     form.militaryIncentiveCents,
                 ),
               )}{" "}
-              for main divisions.
+              for the teams.
             </p>
           ) : null}
         </section>
@@ -978,7 +978,7 @@ export function EventPayoutClient({
           {form.cashPayoutsEnabled && form.cashPayoutMode === "guaranteed" ? (
             <p className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-950">
               Guaranteed mode replaces the PR holding percentage: after processing and shootout, the total guaranteed
-              purse comes out once. Incentives come off that purse before main divisions split the remainder.
+              purse comes out once. Incentives come off that purse before the teams split the remainder.
             </p>
           ) : null}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -1026,18 +1026,18 @@ export function EventPayoutClient({
         <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Payout Schedule</h2>
           <p className="mt-1 text-xs text-[#1E3A5F]/65">
-            Choose divisions, which PR payout column applies, optional extra on a division, and female/military incentives.
+            Choose teams, which PR payout column applies, optional extra for one team, and female/military incentives.
             True added money is set in Fees &amp; splits above.
           </p>
 
-          <h3 className="mt-6 text-sm font-semibold text-[#1E3A5F]">Peer Teams (Divisions) & Places Paid</h3>
+          <h3 className="mt-6 text-sm font-semibold text-[#1E3A5F]">Peer Teams & Places Paid</h3>
           <p className="mt-1 text-xs text-[#1E3A5F]/65">
-            Choose how many Peer Racing divisions (teams) receive payouts. Next, pick the payout schedule column; place
+            Choose how many Peer Racing teams receive payouts. Next, pick the payout schedule column; place
             weights follow that column.
           </p>
           <div className="mt-3 max-w-xs">
             <DivisionCountSelect
-              label="Divisions to pay"
+              label="Teams to pay"
               value={form.divisionCount}
               onChange={setDivisionCount}
             />
@@ -1052,9 +1052,9 @@ export function EventPayoutClient({
                 For <span className="font-semibold">{form.entryCount}</span>{" "}
                 {form.entryCount === 1 ? "entry" : "entries"}:{" "}
                 <span className="font-semibold">{algorithmSuggestion.divisions}</span>{" "}
-                {algorithmSuggestion.divisions === 1 ? "division" : "divisions"} ·{" "}
+                {algorithmSuggestion.divisions === 1 ? "team" : "teams"} ·{" "}
                 <span className="font-semibold">{algorithmSuggestion.paidPlaces}</span> paid{" "}
-                {algorithmSuggestion.paidPlaces === 1 ? "place" : "places"} per division
+                {algorithmSuggestion.paidPlaces === 1 ? "place" : "places"} per team
               </p>
               {form.divisionCount === algorithmSuggestion.divisions && form.scheduleMode === "auto" ? (
                 <p className="mt-1.5 text-xs text-emerald-800">Matches your current settings.</p>
@@ -1125,7 +1125,7 @@ export function EventPayoutClient({
           <div className="mt-8 rounded-r-lg border border-[#E87722]/25 border-l-4 border-l-[#E87722] bg-[#fff9f5] px-4 py-4 sm:px-5">
             <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
               <label className="block text-sm font-medium text-[#1E3A5F]">
-                Choose division
+                Choose team
                 <select
                   className={inputClass}
                   value={form.eliteDivisionIndex}
@@ -1141,7 +1141,7 @@ export function EventPayoutClient({
                 </select>
               </label>
               <DollarField
-                label="Add Money to Chosen Division (from racers pot)"
+                label="Add Money to Chosen Team (from racers pot)"
                 cents={form.eliteDivisionCarveCents}
                 onChangeCents={(n) => setForm((f) => (f ? { ...f, eliteDivisionCarveCents: n } : f))}
               />
@@ -1174,7 +1174,7 @@ export function EventPayoutClient({
               <div className="mt-3 max-w-md">
                 <DollarField
                   label="Female incentive (from racers pot)"
-                  hint="Set aside before main division pools; split below only applies to this amount."
+                  hint="Set aside before main team pools; split below only applies to this amount."
                   cents={form.femaleIncentiveCents}
                   onChangeCents={(n) => setForm((f) => (f ? { ...f, femaleIncentiveCents: n } : f))}
                 />
@@ -1238,7 +1238,7 @@ export function EventPayoutClient({
                   </div>
                   <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
                     <DivisionCountSelect
-                      label="Divisions (female pool)"
+                      label="Teams (female pool)"
                       value={form.femaleIncentiveDivisionCount}
                       onChange={(n) =>
                         setForm((f) => (f ? { ...f, femaleIncentiveDivisionCount: n } : f))
@@ -1248,7 +1248,7 @@ export function EventPayoutClient({
                 </div>
               ) : (
                 <p className="mt-2 text-xs text-[#1E3A5F]/55">
-                  Enter an amount above to choose divisions for the female incentive pool. Holes paid come from the
+                  Enter an amount above to choose teams for the female incentive pool. Holes paid come from the
                   schedule column.
                 </p>
               )}
@@ -1259,7 +1259,7 @@ export function EventPayoutClient({
               <div className="mt-3 max-w-md">
                 <DollarField
                   label="Military incentive (from racers pot)"
-                  hint="Set aside before main division pools; split below only applies to this amount."
+                  hint="Set aside before main team pools; split below only applies to this amount."
                   cents={form.militaryIncentiveCents}
                   onChangeCents={(n) => setForm((f) => (f ? { ...f, militaryIncentiveCents: n } : f))}
                 />
@@ -1323,7 +1323,7 @@ export function EventPayoutClient({
                   </div>
                   <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
                     <DivisionCountSelect
-                      label="Divisions (military pool)"
+                      label="Teams (military pool)"
                       value={form.militaryIncentiveDivisionCount}
                       onChange={(n) =>
                         setForm((f) => (f ? { ...f, militaryIncentiveDivisionCount: n } : f))
@@ -1333,7 +1333,7 @@ export function EventPayoutClient({
                 </div>
               ) : (
                 <p className="mt-2 text-xs text-[#1E3A5F]/55">
-                  Enter an amount above to choose divisions for the military incentive pool. Holes paid come from the
+                  Enter an amount above to choose teams for the military incentive pool. Holes paid come from the
                   schedule column.
                 </p>
               )}
@@ -1479,7 +1479,7 @@ export function EventPayoutClient({
                 </div>
               </dl>
               <p className="mt-3 text-xs leading-relaxed text-[#1E3A5F]/60">
-                Negative ledger lines mean planned payouts exceed current entry fees; division and incentive tables below
+                Negative ledger lines mean planned payouts exceed current entry fees; team and incentive tables below
                 still use every dollar that actually exists in the pot (funded amounts).
               </p>
               {result.warnings.length > 0 ? (
@@ -1495,7 +1495,7 @@ export function EventPayoutClient({
               <div key={d.index} className="rounded-xl border border-[#1E3A5F]/10 bg-white p-5 shadow-sm">
                 <p className="font-display text-base font-semibold text-[#1E3A5F]">{d.label}</p>
                 <p className="mt-1 text-xs text-[#1E3A5F]/60">
-                  Division pool {fmtUsd(d.poolCents)} · Paid out {fmtUsd(d.placesPaidTotalCents)}
+                  Team pool {fmtUsd(d.poolCents)} · Paid out {fmtUsd(d.placesPaidTotalCents)}
                   {prizeSettings?.main_prizes_enabled &&
                   maxPrizePlace(prizeRules, "main", d.label) > 0
                     ? ` · Prizes through ${maxPrizePlace(prizeRules, "main", d.label)} place`
@@ -1514,7 +1514,7 @@ export function EventPayoutClient({
             {femaleAwardDivisions.length > 0 ? (
               <>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">
-                  Female incentive (by division)
+                  Female incentive (by team)
                 </p>
                 {femaleAwardDivisions.map((d) => (
                   <div
@@ -1540,7 +1540,7 @@ export function EventPayoutClient({
             {militaryAwardDivisions.length > 0 ? (
               <>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">
-                  Military incentive (by division)
+                  Military incentive (by team)
                 </p>
                 {militaryAwardDivisions.map((d) => (
                   <div
