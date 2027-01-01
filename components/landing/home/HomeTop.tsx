@@ -193,7 +193,7 @@ export function HomeTop() {
               ref={filmRef}
               className={css.film}
               role="img"
-              aria-label="Animation: 100 runners start together and finish at their own pace. The first three finishers fill the Alpha podium. Bravo through Echo are set when the last runner finishes, so there is no line to see and no way to sandbag. Alpha has 10 runners, Bravo 16, Charlie 27, Delta 32 and Echo 15. Each team has its own podium. One runner finishes 29th overall and 3rd on Team Charlie."
+              aria-label="Animation: 100 runners start together and finish at their own pace. The first five finishers fill the Alpha podium. Bravo through Echo are set when the last runner finishes, so there is no line to see and no way to sandbag. Alpha has 10 runners, Bravo 16, Charlie 27, Delta 32 and Echo 15. Each team has its own podium, first to fifth. One runner finishes 29th overall and 3rd on Team Charlie."
               onClick={() => player.current?.toggle()}
             />
             <button

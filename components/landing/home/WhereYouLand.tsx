@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 
-import { FIELD, TEAMS } from "./explainer";
+import { FIELD, PODIUM, TEAMS } from "./explainer";
 import css from "./home.module.css";
 
 const COL_START: Record<number, number> = {};
@@ -57,7 +57,7 @@ export function WhereYouLand() {
                 />
               ))}
               <circle cx={x(you)} cy={y(you.row)} r={11.5} fill={team.c} stroke="#fff" strokeWidth={4} />
-              {FIELD.filter((f) => f.team === you.team && f.place < 4).map((f) => (
+              {FIELD.filter((f) => f.team === you.team && f.place <= PODIUM).map((f) => (
                 <text key={f.i} x={x(f)} y={y(f.row) + 5} fontSize={14} fill="#0b1a2c" {...label}>
                   {f.place}
                 </text>
@@ -97,7 +97,7 @@ export function WhereYouLand() {
             <p>
               {you.i === 0
                 ? "First across the line, and top of the Alpha podium."
-                : `Most races would call that ${ordinal(finish)} out of 100.${you.place < 4 ? " Here, it’s a podium." : ""}`}
+                : `Most races would call that ${ordinal(finish)} out of 100.${you.place <= PODIUM ? " Here, it’s a podium." : ""}`}
             </p>
           </div>
         </div>
