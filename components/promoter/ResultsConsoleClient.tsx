@@ -13,12 +13,14 @@ import type { AlgorithmEntry } from "@/lib/algorithm";
 import {
   computeConsoleResults,
   fmtTime,
-  MIN_FINISHERS,
+  prizeAndTieWarnings,
   type ConsoleComputation,
   type FinisherInput,
 } from "@/lib/results-console/compute";
 import { formatMs } from "@/lib/results-import/parse";
 import { PAYOUT_FORMAT_NAMES } from "@/lib/payout/formats";
+import { MIN_FINISHERS } from "@/lib/payout/team-count";
+import { EmailRunnersPanel } from "@/components/promoter/EmailRunnersPanel";
 import { PrizeWinnersPanel } from "@/components/promoter/PrizeWinnersPanel";
 import { matchPrizes } from "@/lib/prizes/match";
 import type { PrizeRule, PrizeSettings } from "@/lib/prizes/types";
@@ -315,6 +317,20 @@ export function ResultsConsoleClient({
   }
 
   const comp = computation && !("error" in computation) ? computation : null;
+  const prizeMatches = comp
+    ? [
+        ...(prizeSettings?.main_prizes_enabled ? matchPrizes(prizeRules, "main", comp.main.winners) : []),
+        ...comp.incentives.flatMap((pool) =>
+          prizeSettings?.[`${pool.key}_prizes_enabled`] ? matchPrizes(prizeRules, pool.key, pool.result.winners) : [],
+        ),
+      ]
+    : [];
+  const warnings = comp
+    ? [
+        ...comp.warnings,
+        ...prizeAndTieWarnings(comp, prizeMatches, prizeSettings?.main_prizes_enabled ? prizeRules : []),
+      ]
+    : [];
   const compError = computation && "error" in computation ? computation.error : null;
 
   return (
@@ -332,8 +348,8 @@ export function ResultsConsoleClient({
               {smallField ? (
                 <>
                   {" "}
-                  Fields under {MIN_FINISHERS} finishers run as a single division (everyone in
-                  Alpha); multi-division splits kick in at {MIN_FINISHERS}+.
+                  Fields under {MIN_FINISHERS} finishers run as a single team (everyone in
+                  Alpha); splitting into more teams kicks in at {MIN_FINISHERS}+.
                 </>
               ) : null}
             </p>
@@ -492,7 +508,7 @@ export function ResultsConsoleClient({
           <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
             <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Badges In Play — {selectedLabel}</h2>
             <p className="mt-1 text-xs text-[#1E3A5F]/65">
-              Every finisher earns their division badge; paid places also win money. Incentive pools award their own
+              Every finisher earns their team badge; paid places also win money. Incentive pools award their own
               badge alongside the main one.
             </p>
             <div className="mt-4 flex flex-wrap items-end gap-6">
@@ -525,8 +541,8 @@ export function ResultsConsoleClient({
                 <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{comp.finishers}</p>
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Divisions</p>
-                <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{comp.main.winners.size}</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Teams</p>
+                <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{comp.teamCount}</p>
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Main payouts</p>
@@ -546,7 +562,20 @@ export function ResultsConsoleClient({
               </div>
             </div>
 
-            <p className="mt-4 text-sm text-[#1E3A5F]/75">
+            {smallField ? null : (
+              <p className="mt-4 text-sm text-[#1E3A5F]/75">
+                {comp.teamCountMode === "auto"
+                  ? `${comp.teamCount} teams, set automatically from ${comp.finishers} finishers.`
+                  : `${comp.teamCount} ${comp.teamCount === 1 ? "team" : "teams"}, set by you.`}{" "}
+                <Link
+                  href={`/promoter/events/${eventId}/payout`}
+                  className="font-semibold text-[#E87722] underline-offset-2 hover:underline"
+                >
+                  Change the number of teams
+                </Link>
+              </p>
+            )}
+            <p className="mt-1 text-sm text-[#1E3A5F]/75">
               Payout format:{" "}
               <span className="font-semibold text-[#1E3A5F]">
                 {comp.paysCash ? PAYOUT_FORMAT_NAMES[comp.payoutFormat] : "Prizes Only"}
@@ -555,9 +584,9 @@ export function ResultsConsoleClient({
 
             <DivisionTimeline comp={comp} />
 
-            {comp.warnings.length > 0 ? (
+            {warnings.length > 0 ? (
               <ul className="mt-4 list-inside list-disc text-xs text-amber-900">
-                {comp.warnings.map((w) => (
+                {warnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
               </ul>
@@ -565,21 +594,14 @@ export function ResultsConsoleClient({
           </section>
 
           <PrizeWinnersPanel
-            matches={[
-              ...(prizeSettings?.main_prizes_enabled ? matchPrizes(prizeRules, "main", comp.main.winners) : []),
-              ...comp.incentives.flatMap((pool) =>
-                prizeSettings?.[`${pool.key}_prizes_enabled`]
-                  ? matchPrizes(prizeRules, pool.key, pool.result.winners)
-                  : [],
-              ),
-            ]}
+            matches={prizeMatches}
             raceLabel={selectedLabel}
             prizesOnly={!comp.paysCash}
           />
 
           {/* main divisions */}
           <section className="space-y-4">
-            <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Peer Team Divisions</h2>
+            <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Peer Teams</h2>
             <div className="grid gap-4 lg:grid-cols-2">
               {[...comp.main.winners.entries()].map(([div, runners], i) => {
                 const pay = comp.payoutByDivision.get(div);
@@ -612,7 +634,7 @@ export function ResultsConsoleClient({
           {/* incentive pools */}
           {comp.incentives.map((pool, poolIdx) => (
             <section key={pool.key} className="space-y-4">
-              <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">{pool.title} Divisions</h2>
+              <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">{pool.title} Teams</h2>
               <div className="grid gap-4 lg:grid-cols-2">
                 {[...pool.result.winners.entries()].map(([div, runners], i) => {
                   const pay = pool.payoutDivisions.find((p) => p.label === div);
@@ -660,7 +682,7 @@ export function ResultsConsoleClient({
                 Results preview only — {selectedLabel}
               </p>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-violet-900/90">
-                This is a demo race. Divisions and payout math above are live from your finish times and payout
+                This is a demo race. Teams and payout math above are live from your finish times and payout
                 settings — exactly what a producer would see before publish — but nothing is written to official
                 results, badges, or wallets. Delete the demo when the walkthrough is done.
               </p>
@@ -674,7 +696,7 @@ export function ResultsConsoleClient({
                 </p>
                 <p className="mt-1 max-w-xl text-xs text-[#1E3A5F]/65">
                   {canRunAlgorithm
-                    ? "Publishing recomputes divisions, cash payouts, and physical prize assignments on the server, writes the official results, and awards badges to each racer's trophy case."
+                    ? "Publishing recomputes teams, cash payouts, and physical prize assignments on the server, writes the official results, and awards badges to each racer's trophy case."
                     : "Publish unlocks once at least one finisher has a time for this distance."}
                 </p>
                 {resultsPublishedAt ? (
@@ -703,7 +725,7 @@ export function ResultsConsoleClient({
                       window.confirm(
                         resultsPublishedAt
                           ? "Re-publish results for this distance? The current live results will be replaced."
-                          : "Publish results for this distance? Racers will see their division, place, cash payout, prizes, and badge.",
+                          : "Publish results for this distance? Racers will see their team, place, cash payout, prizes, and badge.",
                       )
                     ) {
                       void publish("publish");
@@ -728,6 +750,14 @@ export function ResultsConsoleClient({
               <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
                 {publishNotice}
               </p>
+            ) : null}
+            {resultsPublishedAt ? (
+              <EmailRunnersPanel
+                key={selectedDistanceId}
+                eventId={eventId}
+                distanceId={selectedDistanceId}
+                publishedAt={resultsPublishedAt}
+              />
             ) : null}
           </section>
           )}
@@ -837,10 +867,10 @@ function FullFinisherList({
       "Sex",
       "Military",
       "Finish Time",
-      "Division",
-      "Division Place",
+      "Team",
+      "Team Place",
       "Payout (USD)",
-      ...comp.incentives.flatMap((pool) => [`${pool.title} Division`, `${pool.title} Payout (USD)`]),
+      ...comp.incentives.flatMap((pool) => [`${pool.title} Team`, `${pool.title} Payout (USD)`]),
     ];
     const lines = [header.map(csvField).join(",")];
     for (const e of comp.entries) {
@@ -898,12 +928,12 @@ function FullFinisherList({
           <thead className="sticky top-0 z-10 bg-[#fafbfc] text-left text-xs uppercase tracking-wide text-[#1E3A5F]/55">
             <tr>
               <th className="px-3 py-2 font-semibold">Place</th>
-              <th className="px-3 py-2 font-semibold">Division</th>
+              <th className="px-3 py-2 font-semibold">Team</th>
               <th className="px-3 py-2 font-semibold">Bib</th>
               <th className="px-3 py-2 font-semibold">PR ID</th>
               <th className="px-3 py-2 font-semibold">Runner</th>
               <th className="px-3 py-2 text-right font-semibold">Time</th>
-              <th className="px-3 py-2 text-right font-semibold">Div. place</th>
+              <th className="px-3 py-2 text-right font-semibold">Team place</th>
               <th className="px-3 py-2 text-right font-semibold">Payout</th>
               {comp.incentives.map((pool) => (
                 <th key={pool.key} className="px-3 py-2 text-right font-semibold">
@@ -1004,14 +1034,14 @@ function DivisionTimeline({ comp }: { comp: ConsoleComputation }) {
   return (
     <div className="mt-6 rounded-xl border border-[#1E3A5F]/10 bg-white p-4 sm:p-5">
       <p className="text-sm font-semibold text-[#1E3A5F]">Field Timeline</p>
-      <p className="mt-0.5 text-xs text-[#1E3A5F]/65">How finishers spread across division bands</p>
+      <p className="mt-0.5 text-xs text-[#1E3A5F]/65">How finishers spread across teams</p>
 
       {/* Visual-only chart: bands, dots, and axis — no labels on the timeline itself. */}
       <svg
         viewBox="0 0 800 52"
         className="mt-4 w-full"
         role="img"
-        aria-label="Division bands across finish times"
+        aria-label="Team bands across finish times"
       >
         {bands.map((b) => {
           const c = DIVISION_COLORS[b.name] ?? DIVISION_COLORS.Echo;
@@ -1095,7 +1125,7 @@ function DivisionTimeline({ comp }: { comp: ConsoleComputation }) {
       </div>
 
       <p className="mt-3 text-xs leading-relaxed text-[#1E3A5F]/55">
-        Each dot is a finisher; orange dots are in the money. Division cutoffs and counts are listed below — nothing is
+        Each dot is a finisher; orange dots are in the money. Team cutoffs and counts are listed below — nothing is
         drawn on top of the timeline.
       </p>
     </div>

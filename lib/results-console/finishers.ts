@@ -4,7 +4,9 @@
  * (service-role client) — used by the results-data GET and the publish POST.
  */
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+
+import { fetchAllRows, fetchByIds } from "@/lib/supabase/fetch-all";
 
 import type { FinisherInput } from "./compute";
 
@@ -29,25 +31,30 @@ function ageOn(dob: string | null, onDate: string | null): number {
   return Math.max(0, age);
 }
 
+/** On `error` the list is incomplete: fine to show as empty, never to publish from. */
 export async function loadFinishersForDistance(
   service: SupabaseClient,
   eventId: string,
   distanceId: string,
-): Promise<{ finishers: FinisherRow[]; importedRowCount: number }> {
-  const { data: rawRows } = await service
-    .from("results_raw")
-    .select("id,matched_entry_id,match_status,row_json,imported_at,source_filename")
-    .eq("event_id", eventId)
-    .eq("distance_id", distanceId);
-
-  const allRows = (rawRows ?? []) as Array<{
+): Promise<{ finishers: FinisherRow[]; importedRowCount: number; error: PostgrestError | null }> {
+  const { data: rawRows, error: rawError } = await fetchAllRows<{
     id: string;
     matched_entry_id: string | null;
     match_status: string;
     row_json: { parsed?: { time_ms?: number | null; time_display?: string | null } } | null;
     imported_at: string | null;
     source_filename: string | null;
-  }>;
+  }>((from, to) =>
+    service
+      .from("results_raw")
+      .select("id,matched_entry_id,match_status,row_json,imported_at,source_filename")
+      .eq("event_id", eventId)
+      .eq("distance_id", distanceId)
+      .order("id")
+      .range(from, to),
+  );
+  if (rawError) return { finishers: [], importedRowCount: 0, error: rawError };
+  const allRows = rawRows;
 
   const matchedRaw = allRows.filter(
     (r) =>
@@ -75,54 +82,47 @@ export async function loadFinishersForDistance(
   const matched = [...bestByEntry.values()];
 
   if (matched.length === 0) {
-    return { finishers: [], importedRowCount: allRows.length };
+    return { finishers: [], importedRowCount: allRows.length, error: null };
   }
 
-  const { data: eventRow } = await service.from("events").select("race_date").eq("id", eventId).single();
-  const raceDate = (eventRow as { race_date?: string | null } | null)?.race_date ?? null;
+  const { data: eventRow, error: eventError } = await service
+    .from("events")
+    .select("race_date")
+    .eq("id", eventId)
+    .single();
+  if (eventError) return { finishers: [], importedRowCount: allRows.length, error: eventError };
+  const raceDate = (eventRow as { race_date?: string | null }).race_date ?? null;
 
-  const entryIds = matched.map((r) => r.matched_entry_id as string);
-  const entryById = new Map<
-    string,
-    {
-      id: string;
-      user_id: string | null;
-      first_name: string;
-      last_name: string;
-      dob: string | null;
-      sex: string | null;
-      bib: string | null;
-      assigned_bib: string | null;
-      active_or_retired_military: boolean | null;
-    }
-  >();
-  for (let i = 0; i < entryIds.length; i += 500) {
-    const { data: entries } = await service
-      .from("entries")
-      .select("id,user_id,first_name,last_name,dob,sex,bib,assigned_bib,active_or_retired_military")
-      .in("id", entryIds.slice(i, i + 500));
-    for (const e of (entries ?? []) as Array<(typeof entryById extends Map<string, infer V> ? V : never)>) {
-      entryById.set(e.id, e);
-    }
-  }
+  const { data: entries, error: entriesError } = await fetchByIds<{
+    id: string;
+    user_id: string | null;
+    first_name: string;
+    last_name: string;
+    dob: string | null;
+    sex: string | null;
+    bib: string | null;
+    assigned_bib: string | null;
+    active_or_retired_military: boolean | null;
+  }>(
+    matched.map((r) => r.matched_entry_id as string),
+    (ids) =>
+      service
+        .from("entries")
+        .select("id,user_id,first_name,last_name,dob,sex,bib,assigned_bib,active_or_retired_military")
+        .in("id", ids),
+  );
+  if (entriesError) return { finishers: [], importedRowCount: allRows.length, error: entriesError };
+  const entryById = new Map(entries.map((e) => [e.id, e]));
 
-  const userIds = [
-    ...new Set([...entryById.values()].map((e) => e.user_id).filter((v): v is string => !!v)),
-  ];
-  const profileByUser = new Map<string, { pr_id: string | null; active_or_retired_military: boolean | null }>();
-  for (let i = 0; i < userIds.length; i += 500) {
-    const { data: profiles } = await service
-      .from("profiles")
-      .select("id,pr_id,active_or_retired_military")
-      .in("id", userIds.slice(i, i + 500));
-    for (const p of (profiles ?? []) as Array<{
-      id: string;
-      pr_id: string | null;
-      active_or_retired_military: boolean | null;
-    }>) {
-      profileByUser.set(p.id, p);
-    }
-  }
+  const { data: profiles, error: profilesError } = await fetchByIds<{
+    id: string;
+    pr_id: string | null;
+    active_or_retired_military: boolean | null;
+  }>([...new Set(entries.map((e) => e.user_id).filter((v): v is string => !!v))], (ids) =>
+    service.from("profiles").select("id,pr_id,active_or_retired_military").in("id", ids),
+  );
+  if (profilesError) return { finishers: [], importedRowCount: allRows.length, error: profilesError };
+  const profileByUser = new Map(profiles.map((p) => [p.id, p]));
 
   const finishers: FinisherRow[] = [];
   for (const r of matched) {
@@ -152,6 +152,6 @@ export async function loadFinishersForDistance(
     });
   }
 
-  finishers.sort((a, b) => a.timeS - b.timeS);
-  return { finishers, importedRowCount: allRows.length };
+  finishers.sort((a, b) => a.timeMs - b.timeMs);
+  return { finishers, importedRowCount: allRows.length, error: null };
 }

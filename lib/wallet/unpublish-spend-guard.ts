@@ -1,5 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
+import { fetchAllRows, fetchByIds } from "@/lib/supabase/fetch-all";
 import { sumWalletBalanceCents } from "@/lib/wallet/balance";
 
 export type UnpublishSpendBlocker = {
@@ -14,25 +15,14 @@ export type UnpublishSpendBlocker = {
 type LedgerCreditRow = {
   user_id: string;
   amount_cents: number;
+  category: string;
 };
 
-async function creditsByUserForDistance(
-  service: SupabaseClient,
-  distanceId: string,
-  category: "race_payout" | "promoter_event_earnings",
-): Promise<Map<string, number>> {
-  const { data, error } = await service
-    .from("wallet_ledger")
-    .select("user_id,amount_cents")
-    .eq("category", category)
-    .eq("metadata->>distance_id", distanceId);
-
-  if (error || !data) return new Map();
-
+function creditsByUser(rows: LedgerCreditRow[], category: string): Map<string, number> {
   const byUser = new Map<string, number>();
-  for (const row of data as LedgerCreditRow[]) {
-    const uid = row.user_id;
-    byUser.set(uid, (byUser.get(uid) ?? 0) + Number(row.amount_cents ?? 0));
+  for (const row of rows) {
+    if (row.category !== category) continue;
+    byUser.set(row.user_id, (byUser.get(row.user_id) ?? 0) + Number(row.amount_cents ?? 0));
   }
   return byUser;
 }
@@ -41,14 +31,13 @@ async function profileNames(
   service: SupabaseClient,
   userIds: string[],
 ): Promise<Map<string, string>> {
-  if (userIds.length === 0) return new Map();
-  const { data } = await service
-    .from("profiles")
-    .select("id,first_name,last_name")
-    .in("id", userIds);
+  const { data } = await fetchByIds<{ id: string; first_name?: string | null; last_name?: string | null }>(
+    userIds,
+    (ids) => service.from("profiles").select("id,first_name,last_name").in("id", ids),
+  );
 
   const names = new Map<string, string>();
-  for (const p of (data ?? []) as Array<{ id: string; first_name?: string | null; last_name?: string | null }>) {
+  for (const p of data ?? []) {
     const full = [p.first_name, p.last_name].filter(Boolean).join(" ").trim();
     names.set(p.id, full || p.id.slice(0, 8));
   }
@@ -62,9 +51,19 @@ async function profileNames(
 export async function getUnpublishSpendBlockers(
   service: SupabaseClient,
   distanceId: string,
-): Promise<UnpublishSpendBlocker[]> {
-  const racerCredits = await creditsByUserForDistance(service, distanceId, "race_payout");
-  const promoterCredits = await creditsByUserForDistance(service, distanceId, "promoter_event_earnings");
+): Promise<{ blockers: UnpublishSpendBlocker[]; error: PostgrestError | null }> {
+  const { data: credits, error } = await fetchAllRows<LedgerCreditRow>((from, to) =>
+    service
+      .from("wallet_ledger")
+      .select("user_id,amount_cents,category")
+      .in("category", ["race_payout", "promoter_event_earnings"])
+      .eq("metadata->>distance_id", distanceId)
+      .order("id")
+      .range(from, to),
+  );
+  if (error) return { blockers: [], error };
+  const racerCredits = creditsByUser(credits, "race_payout");
+  const promoterCredits = creditsByUser(credits, "promoter_event_earnings");
 
   const allUserIds = [...new Set([...racerCredits.keys(), ...promoterCredits.keys()])];
   const names = await profileNames(service, allUserIds);
@@ -101,7 +100,7 @@ export async function getUnpublishSpendBlockers(
     }
   }
 
-  return blockers.sort((a, b) => b.shortfallCents - a.shortfallCents);
+  return { blockers: blockers.sort((a, b) => b.shortfallCents - a.shortfallCents), error: null };
 }
 
 export function formatUnpublishBlockersMessage(blockers: UnpublishSpendBlocker[]): string {

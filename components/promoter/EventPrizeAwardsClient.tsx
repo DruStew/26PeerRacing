@@ -6,7 +6,7 @@ import type { PrizeCategory, PrizeRule, PrizeSettings } from "@/lib/prizes/types
 
 const DIVISIONS = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"] as const;
 const CATEGORY_LABELS: Record<PrizeCategory, string> = {
-  main: "Main division prizes",
+  main: "Main team prizes",
   female: "Female incentive prizes",
   military: "Military incentive prizes",
 };
@@ -292,7 +292,7 @@ export function EventPrizeAwardsClient({
           <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#E87722]">Physical awards</p>
           <h2 className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">Prize Schedule</h2>
           <p className="mt-2 max-w-2xl text-sm text-[#1E3A5F]/70">
-            Build one shared schedule for every division, then override only the places that differ. Add as many prizes
+            Build one shared schedule for every team, then override only the places that differ. Add as many prizes
             as needed to one place. Cost stays private; retail value can be advertised.
           </p>
         </div>
@@ -393,7 +393,7 @@ export function EventPrizeAwardsClient({
             <label className="text-sm font-medium text-[#1E3A5F]">
               Schedule
               <select className={`${inputClass} mt-1`} value={division} onChange={(e) => setDivision(e.target.value)}>
-                <option value="">Shared by all divisions</option>
+                <option value="">Shared by all teams</option>
                 {DIVISIONS.map((name) => <option key={name} value={name}>{name} override</option>)}
               </select>
             </label>

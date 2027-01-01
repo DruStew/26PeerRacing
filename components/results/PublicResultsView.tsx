@@ -25,7 +25,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{r.totalFinishers}</p>
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Divisions</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Teams</p>
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{r.divisions.length}</p>
           </div>
           <div>
@@ -57,7 +57,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
         <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Badges Awarded</h2>
           <p className="mt-1 text-xs text-[#1E3A5F]/65">
-            Every finisher earns their division badge; award places can win cash, prizes, or both.
+            Every finisher earns their team badge; award places can win cash, prizes, or both.
           </p>
           <div className="mt-4 flex flex-wrap items-end gap-6">
             {r.divisions.map((d) => (
@@ -84,7 +84,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
 
       {/* main divisions */}
       <section className="space-y-4">
-        <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Peer Team Divisions</h2>
+        <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Peer Teams</h2>
         <div className="grid gap-4 lg:grid-cols-2">
           {r.divisions.map((d) => (
             <div key={d.division} className="rounded-xl border border-[#1E3A5F]/10 bg-white p-5 shadow-sm">
@@ -114,7 +114,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
       {/* incentive pools */}
       {r.incentives.map((pool) => (
         <section key={pool.key} className="space-y-4">
-          <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">{pool.title} Divisions</h2>
+          <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">{pool.title} Teams</h2>
           <div className="grid gap-4 lg:grid-cols-2">
             {pool.divisions.map((d) => (
               <div key={d.division} className="rounded-xl border border-[#1E3A5F]/10 bg-white p-5 shadow-sm">
@@ -218,11 +218,11 @@ function FullFinisherList({ results }: { results: PublicResults }) {
           <thead className="sticky top-0 z-10 bg-[#fafbfc] text-left text-xs uppercase tracking-wide text-[#1E3A5F]/55">
             <tr>
               <th className="px-3 py-2 font-semibold">Place</th>
-              <th className="px-3 py-2 font-semibold">Division</th>
+              <th className="px-3 py-2 font-semibold">Team</th>
               <th className="px-3 py-2 font-semibold">Bib</th>
               <th className="px-3 py-2 font-semibold">Runner</th>
               <th className="px-3 py-2 text-right font-semibold">Time</th>
-              <th className="px-3 py-2 text-right font-semibold">Div. place</th>
+              <th className="px-3 py-2 text-right font-semibold">Team place</th>
               <th className="px-3 py-2 text-right font-semibold">Payout</th>
               {hasIncentives ? <th className="px-3 py-2 text-right font-semibold">Incentive</th> : null}
             </tr>
@@ -302,9 +302,9 @@ function PublicTimeline({ results }: { results: PublicResults }) {
   return (
     <div className="mt-6 rounded-xl border border-[#1E3A5F]/10 bg-white p-4 sm:p-5">
       <p className="text-sm font-semibold text-[#1E3A5F]">Field Timeline</p>
-      <p className="mt-0.5 text-xs text-[#1E3A5F]/65">How finishers spread across division bands</p>
+      <p className="mt-0.5 text-xs text-[#1E3A5F]/65">How finishers spread across teams</p>
 
-      <svg viewBox="0 0 800 52" className="mt-4 w-full" role="img" aria-label="Division bands across finish times">
+      <svg viewBox="0 0 800 52" className="mt-4 w-full" role="img" aria-label="Team bands across finish times">
         {bands.map((b) => {
           const c = DIVISION_COLORS[b.name] ?? DIVISION_COLORS.Echo;
           const bx = x(b.start);

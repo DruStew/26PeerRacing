@@ -1,4 +1,5 @@
 import { parsePayoutFormat } from "./formats";
+import { resolveTeamCount } from "./team-count";
 import type { DistancePayoutSettingsRow, PayoutBracketId, PayoutCalculationInput } from "./types";
 
 const PEER_TEAM_NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"] as const;
@@ -15,13 +16,14 @@ export function payoutSettingsToCalculationInput(
   const labels = row.division_labels;
   const femaleSch = row.female_incentive_schedule_mode === "manual" ? "manual" : "auto";
   const militarySch = row.military_incentive_schedule_mode === "manual" ? "manual" : "auto";
+  const entryCount = row.marketing_entry_count ?? row.entry_count_override ?? live.entryCount;
   return {
     cashPayoutsEnabled: row.cash_payouts_enabled !== false,
     payoutFormat: parsePayoutFormat(row.payout_format),
     entryFeeTopUp: row.entry_fee_top_up === true,
     cashPayoutMode: row.cash_payout_mode ?? "entry_based",
     guaranteedCashPayoutCents: row.guaranteed_cash_payout_cents ?? 0,
-    entryCount: row.marketing_entry_count ?? row.entry_count_override ?? live.entryCount,
+    entryCount,
     entryFeeCents: row.marketing_entry_fee_cents ?? row.entry_fee_cents_override ?? live.entryFeeCents,
     processingFeeFraction: Number(row.processing_fee_fraction),
     shootoutFraction: Number(row.shootout_fraction ?? 0),
@@ -31,7 +33,8 @@ export function payoutSettingsToCalculationInput(
     femaleIncentiveFromRacersPotCents: Math.max(0, Math.round(Number(row.female_incentive_cents ?? 0))),
     militaryIncentiveFromRacersPotCents: Math.max(0, Math.round(Number(row.military_incentive_cents ?? 0))),
     eliteDivisionCarveFromPoolCents: row.elite_division_carve_cents,
-    divisionCount: row.division_count,
+    // No finishers yet, so an automatic count is estimated from the modeled field.
+    divisionCount: resolveTeamCount(row, entryCount),
     eliteDivisionIndex: row.elite_division_index,
     scheduleMode: row.schedule_mode,
     manualBracket: row.manual_bracket ?? undefined,
@@ -102,6 +105,7 @@ export function defaultDistancePayoutSettings(distanceId: string): Omit<Distance
     military_incentive_manual_bracket: null,
     elite_division_carve_cents: 0,
     division_count: 5,
+    team_count_mode: "auto",
     elite_division_index: 0,
     schedule_mode: "auto",
     manual_bracket: null,

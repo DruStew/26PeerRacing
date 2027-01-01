@@ -1,6 +1,7 @@
 import { ManualPayoutForm } from "@/components/admin/ManualPayoutForm";
 import { requireAdmin } from "@/lib/admin/require-admin";
 import { getStripe } from "@/lib/stripe/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 import { formatUsdFromCents } from "@/lib/wallet/format-money";
 import type { PayoutRequestRow } from "@/lib/wallet/payout-config";
@@ -43,8 +44,12 @@ export default async function AdminPayoutsPage() {
 
   // ---- coverage report -------------------------------------------------------
   const [{ data: ledgerRows }, { data: shootoutRows }] = await Promise.all([
-    service.from("wallet_ledger").select("amount_cents"),
-    service.from("shootout_fund_ledger").select("amount_cents"),
+    fetchAllRows((from, to) =>
+      service.from("wallet_ledger").select("amount_cents").order("id").range(from, to),
+    ),
+    fetchAllRows((from, to) =>
+      service.from("shootout_fund_ledger").select("amount_cents").order("id").range(from, to),
+    ),
   ]);
   const walletLiabilitiesCents = (ledgerRows ?? []).reduce(
     (s, r) => s + Number((r as { amount_cents: number }).amount_cents),

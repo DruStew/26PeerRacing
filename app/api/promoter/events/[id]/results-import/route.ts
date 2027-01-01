@@ -9,6 +9,8 @@ import {
   type MatchableEntry,
   type RawCsvRow,
 } from "@/lib/results-import/parse";
+import { gatePromoterEvent } from "@/lib/promoter/event-gate";
+import { fetchAllRows, fetchByIds } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -18,65 +20,45 @@ export const maxDuration = 120;
 const MAX_ROWS = 5000;
 const WRITE_CHUNK = 200;
 
-async function gate(eventId: string, supabase: SupabaseClient) {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }) };
-  }
-  const { data: event, error } = await supabase
-    .from("events")
-    .select("id,promoter_id")
-    .eq("id", eventId)
-    .single();
-  if (error || !event) {
-    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Event not found" }, { status: 404 }) };
-  }
-  if ((event as { promoter_id: string }).promoter_id === uid) return { ok: true as const };
-  const { data: admin } = await supabase
-    .from("roles")
-    .select("role")
-    .eq("user_id", uid)
-    .eq("role", "admin")
-    .maybeSingle();
-  if (admin) return { ok: true as const };
-  return { ok: false as const, response: NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 }) };
-}
-
 async function loadMatchableEntries(
   service: SupabaseClient,
   eventId: string,
   distanceId: string,
-): Promise<MatchableEntry[]> {
-  const { data: entries } = await service
-    .from("entries")
-    .select("id,user_id,first_name,last_name,bib,assigned_bib")
-    .eq("event_id", eventId)
-    .eq("distance_id", distanceId);
-
-  const rows = (entries ?? []) as Array<{
+): Promise<{ ok: true; entries: MatchableEntry[] } | { ok: false; message: string }> {
+  const { data: rows, error } = await fetchAllRows<{
     id: string;
     user_id: string | null;
     first_name: string;
     last_name: string;
     bib: string | null;
     assigned_bib: string | null;
-  }>;
+  }>((from, to) =>
+    service
+      .from("entries")
+      .select("id,user_id,first_name,last_name,bib,assigned_bib")
+      .eq("event_id", eventId)
+      .eq("distance_id", distanceId)
+      .order("id")
+      .range(from, to),
+  );
+  if (error) return { ok: false, message: error.message };
 
   const userIds = [...new Set(rows.map((r) => r.user_id).filter((v): v is string => !!v))];
+  const { data: profiles, error: profilesError } = await fetchByIds<{ id: string; pr_id: string | null }>(
+    userIds,
+    (ids) => service.from("profiles").select("id,pr_id").in("id", ids),
+  );
+  if (profilesError) return { ok: false, message: profilesError.message };
   const prIdByUser = new Map<string, string>();
-  for (let i = 0; i < userIds.length; i += 500) {
-    const chunk = userIds.slice(i, i + 500);
-    const { data: profiles } = await service.from("profiles").select("id,pr_id").in("id", chunk);
-    for (const p of (profiles ?? []) as Array<{ id: string; pr_id: string | null }>) {
-      if (p.pr_id?.trim()) prIdByUser.set(p.id, p.pr_id.trim());
-    }
+  for (const p of profiles) {
+    if (p.pr_id?.trim()) prIdByUser.set(p.id, p.pr_id.trim());
   }
 
-  return rows.map((r) => ({
+  const entries = rows.map((r) => ({
     ...r,
     pr_id: r.user_id ? (prIdByUser.get(r.user_id) ?? null) : null,
   }));
+  return { ok: true, entries };
 }
 
 function summarize(rows: Array<{ match_status: string }>) {
@@ -100,7 +82,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   }
 
   const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, supabase);
+  const gated = await gatePromoterEvent(eventId, supabase);
   if (!gated.ok) return gated.response;
 
   const service = createServiceRoleSupabaseClient();
@@ -108,25 +90,32 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     return NextResponse.json({ ok: false, error: "Server is missing SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 });
   }
 
-  const { data: rawRows, error } = await service
-    .from("results_raw")
-    .select("id,row_json,match_status,matched_entry_id,import_batch,source_filename,imported_at")
-    .eq("event_id", eventId)
-    .eq("distance_id", distanceId)
-    .order("imported_at", { ascending: true })
-    .order("id", { ascending: true });
+  const { data: rawRows, error } = await fetchAllRows<{ match_status: string }>((from, to) =>
+    service
+      .from("results_raw")
+      .select("id,row_json,match_status,matched_entry_id,import_batch,source_filename,imported_at")
+      .eq("event_id", eventId)
+      .eq("distance_id", distanceId)
+      .order("imported_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 
-  const entries = await loadMatchableEntries(service, eventId, distanceId);
+  const loaded = await loadMatchableEntries(service, eventId, distanceId);
+  if (!loaded.ok) {
+    return NextResponse.json({ ok: false, error: loaded.message }, { status: 500 });
+  }
+  const { entries } = loaded;
 
   return NextResponse.json({
     ok: true,
-    rows: rawRows ?? [],
+    rows: rawRows,
     entries,
-    summary: summarize((rawRows ?? []) as Array<{ match_status: string }>),
+    summary: summarize(rawRows),
   });
 }
 
@@ -134,7 +123,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id: eventId } = await ctx.params;
   const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, supabase);
+  const gated = await gatePromoterEvent(eventId, supabase);
   if (!gated.ok) return gated.response;
 
   const service = createServiceRoleSupabaseClient();
@@ -215,7 +204,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     );
   }
 
-  const entries = await loadMatchableEntries(service, eventId, distanceId);
+  const loaded = await loadMatchableEntries(service, eventId, distanceId);
+  if (!loaded.ok) {
+    return NextResponse.json({ ok: false, error: loaded.message }, { status: 500 });
+  }
+  const { entries } = loaded;
   const matches = matchRowsToEntries(rows, entries);
 
   // Fresh import replaces the previous one for this distance.
@@ -282,7 +275,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id: eventId } = await ctx.params;
   const supabase = await createServerSupabaseClient();
-  const gated = await gate(eventId, supabase);
+  const gated = await gatePromoterEvent(eventId, supabase);
   if (!gated.ok) return gated.response;
 
   const service = createServiceRoleSupabaseClient();

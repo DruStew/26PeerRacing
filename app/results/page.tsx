@@ -110,7 +110,7 @@ export default async function RaceResultsIndexPage() {
             Race Results
           </h1>
           <p className="mt-3 text-[#1E3A5F]/70">
-            Official, published results — standings, divisions, badges, and payouts.
+            Official, published results — standings, teams, badges, and payouts.
           </p>
         </div>
 

@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { calculateEventPayout } from "@/lib/payout/calculate";
 import { payoutSettingsToCalculationInput } from "@/lib/payout/settings-map";
+import { parseTeamCountMode, resolveTeamCount } from "@/lib/payout/team-count";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import {
   rulesForPlacement,
@@ -32,6 +33,8 @@ export type PublicAwardMarketing = {
   cashHeadlineCents: number;
   /** Checks follow real team sizes, so the per-place amounts shown before the race are examples. */
   cashFollowsTeamSize: boolean;
+  /** The number of teams comes from the finishers, so the count shown before the race is an estimate. */
+  teamsFollowFinishers: boolean;
   modeledEntryCount: number | null;
   modeledEntryFeeCents: number | null;
   cashPools: PublicCashPool[];
@@ -134,7 +137,7 @@ export async function loadPublicAwardMarketing(
         result.cashPayoutMode === "guaranteed"
           ? result.guaranteedCashPayoutCents
           : result.totalContestantPayoutsCents + result.femaleIncentiveCents + result.militaryIncentiveCents;
-      cashPools = [{ title: "Division cash", divisions: publicDivisions(result.divisions) }];
+      cashPools = [{ title: "Team cash", divisions: publicDivisions(result.divisions) }];
       const female = publicDivisions(result.femaleIncentiveDivisions);
       const military = publicDivisions(result.militaryIncentiveDivisions);
       if (female.length > 0) cashPools.push({ title: "Female incentive cash", divisions: female });
@@ -166,10 +169,9 @@ export async function loadPublicAwardMarketing(
             showRetailValue: prizeSettings?.show_individual_retail_values === true,
           }))
       : [];
-    const configuredMainDivisions = Math.min(
-      5,
-      Math.max(1, Math.floor(Number(payoutSettings?.division_count ?? 1))),
-    );
+    const configuredMainDivisions = payoutSettings
+      ? resolveTeamCount(payoutSettings, payoutSettings.marketing_entry_count ?? 0)
+      : 1;
     let mainPrizeMaxPlace = 0;
     let mainPrizeDivisionCount = 0;
     let mainPrizeWinningPlaces = 0;
@@ -197,6 +199,7 @@ export async function loadPublicAwardMarketing(
       cashMode,
       cashHeadlineCents,
       cashFollowsTeamSize,
+      teamsFollowFinishers: parseTeamCountMode(payoutSettings?.team_count_mode) === "auto",
       modeledEntryCount,
       modeledEntryFeeCents,
       cashPools,

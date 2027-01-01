@@ -23,6 +23,8 @@ export class AlgorithmEntry {
     public peerRacingRank: string,
     public timeRaw: string,
     public military: boolean = false,
+    /** Exact finish time, used only to order runners inside the same whole second. */
+    public timeMs: number = timeS * 1000,
   ) {}
 
   getIncentivePayout(div: number): number {
@@ -151,9 +153,12 @@ export function parseRow(row: string[], indices: ParseIndices): AlgorithmEntry |
   }
 }
 
-/** state.sort_entries: sort ascending by time (stable) and assign 1-based overall rank. */
+/**
+ * state.sort_entries: sort ascending by time (stable) and assign 1-based overall rank.
+ * Sorts on the exact time, so two runners in the same second are placed by who finished first.
+ */
 export function sortEntries(entries: AlgorithmEntry[]): void {
-  entries.sort((a, b) => a.timeS - b.timeS);
+  entries.sort((a, b) => a.timeMs - b.timeMs);
   entries.forEach((e, i) => {
     e.overallRank = i + 1;
   });

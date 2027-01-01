@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { EventScheduleForm } from "@/components/events/EventScheduleForm";
 import { toDatetimeLocalInputValue } from "@/lib/datetime-local";
 import { formatCalendarDate } from "@/lib/format-calendar-date";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 function embedOne<T extends object>(v: T | T[] | null): T | null {
@@ -42,24 +43,28 @@ export default async function AdminEventDetailPage({ params }: { params: Promise
     .eq("event_id", id)
     .order("sort_order", { ascending: true });
 
-  const { data: rawEntries, error: entError } = await supabase
-    .from("entries")
-    .select(
-      `
-      id,
-      distance_id,
-      first_name,
-      last_name,
-      email,
-      phone,
-      bib,
-      entry_kind,
-      created_at,
-      distances ( label )
-    `,
-    )
-    .eq("event_id", id)
-    .order("created_at", { ascending: true });
+  const { data: rawEntries, error: entError } = await fetchAllRows((from, to) =>
+    supabase
+      .from("entries")
+      .select(
+        `
+        id,
+        distance_id,
+        first_name,
+        last_name,
+        email,
+        phone,
+        bib,
+        entry_kind,
+        created_at,
+        distances ( label )
+      `,
+      )
+      .eq("event_id", id)
+      .order("created_at", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
 
   if (entError) {
     throw new Error(entError.message);

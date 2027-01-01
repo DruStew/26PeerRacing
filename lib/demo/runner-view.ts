@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeConsoleResults } from "@/lib/results-console/compute";
 import { loadFinishersForDistance } from "@/lib/results-console/finishers";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 /**
  * Demo "runner view": what a racer's My Results page would show after this demo
@@ -222,10 +223,9 @@ export async function loadDemoRunnerIndex(
   service: SupabaseClient,
   eventId: string,
 ): Promise<DemoRunnerIndexRow[]> {
-  const { data: entriesRaw } = await service
-    .from("entries")
-    .select(ENTRY_COLUMNS)
-    .eq("event_id", eventId);
+  const { data: entriesRaw } = await fetchAllRows((from, to) =>
+    service.from("entries").select(ENTRY_COLUMNS).eq("event_id", eventId).order("id").range(from, to),
+  );
   const entries = (entriesRaw ?? []) as EntryRow[];
   if (entries.length === 0) return [];
 
@@ -323,7 +323,9 @@ export async function loadDemoRunnerView(
 
   // All of this person's entries in the event (demo runners group by email).
   const emailNorm = seed.email?.trim().toLowerCase() ?? "";
-  const { data: allRaw } = await service.from("entries").select(ENTRY_COLUMNS).eq("event_id", eventId);
+  const { data: allRaw } = await fetchAllRows((from, to) =>
+    service.from("entries").select(ENTRY_COLUMNS).eq("event_id", eventId).order("id").range(from, to),
+  );
   const personEntries = ((allRaw ?? []) as EntryRow[]).filter(
     (e) => e.id === seed.id || (emailNorm && e.email?.trim().toLowerCase() === emailNorm),
   );
@@ -350,7 +352,7 @@ export async function loadDemoRunnerView(
     if (outcome.division) {
       badges.push({
         key: `division_${outcome.division.toLowerCase()}`,
-        title: `${outcome.division} Division`,
+        title: `Team ${outcome.division}`,
         variant: "main",
         division: outcome.division,
         place: outcome.divisionPlace,

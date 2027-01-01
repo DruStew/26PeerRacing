@@ -205,7 +205,7 @@ export function ProfileCompleteForm({
             <option value="no">No</option>
           </select>
           <p className="mt-1.5 text-xs leading-relaxed text-[#1E3A5F]/60">
-            Used for race operations and optional military division or incentive payouts. Self-reported.
+            Used for race operations and optional military incentive payouts. Self-reported.
           </p>
         </div>
 

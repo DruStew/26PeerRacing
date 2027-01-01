@@ -91,7 +91,7 @@ export default async function PromoterRacerHistoryPage({
                   <th className="px-4 py-3">Race</th>
                   <th className="px-4 py-3 text-right">Time</th>
                   <th className="px-4 py-3 text-right">Overall</th>
-                  <th className="px-4 py-3 text-right">Division</th>
+                  <th className="px-4 py-3 text-right">Team</th>
                   <th className="px-4 py-3 text-right">Won</th>
                 </tr>
               </thead>

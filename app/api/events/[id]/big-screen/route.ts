@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { canManageEvent } from "@/lib/promoter/event-access";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -52,15 +53,23 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         .select("id,label,results_published_at")
         .eq("event_id", eventId)
         .order("sort_order"),
-      service
-        .from("entries")
-        .select("id,first_name,last_name,assigned_bib,bib,distance_id")
-        .eq("event_id", eventId),
-      service
-        .from("results_raw")
-        .select("matched_entry_id,distance_id,row_json,imported_at")
-        .eq("event_id", eventId)
-        .eq("match_status", "matched"),
+      fetchAllRows((from, to) =>
+        service
+          .from("entries")
+          .select("id,first_name,last_name,assigned_bib,bib,distance_id")
+          .eq("event_id", eventId)
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows((from, to) =>
+        service
+          .from("results_raw")
+          .select("matched_entry_id,distance_id,row_json,imported_at")
+          .eq("event_id", eventId)
+          .eq("match_status", "matched")
+          .order("id")
+          .range(from, to),
+      ),
       service
         .from("timing_sessions")
         .select("id")
@@ -144,15 +153,19 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     payout_cents: number | null;
   }[] = [];
   if (publishedDistanceIds.length > 0) {
-    const { data: results } = await service
-      .from("results")
-      .select(
-        "distance_id,first_name,last_name,bib,finish_time_ms,overall_rank,division,division_place,payout_cents",
-      )
-      .eq("event_id", eventId)
-      .eq("published", true)
-      .in("distance_id", publishedDistanceIds)
-      .order("overall_rank", { ascending: true });
+    const { data: results } = await fetchAllRows((from, to) =>
+      service
+        .from("results")
+        .select(
+          "distance_id,first_name,last_name,bib,finish_time_ms,overall_rank,division,division_place,payout_cents",
+        )
+        .eq("event_id", eventId)
+        .eq("published", true)
+        .in("distance_id", publishedDistanceIds)
+        .order("overall_rank", { ascending: true })
+        .order("id")
+        .range(from, to),
+    );
     official = ((results ?? []) as {
       distance_id: string;
       first_name: string;
