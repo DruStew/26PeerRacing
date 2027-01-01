@@ -3,6 +3,8 @@
  * Percentages in the schedule are fixed; producer-controlled inputs are all other fields.
  */
 
+import type { PayoutFormat } from "./formats";
+
 /** Column keys from the Payout Schedule tab (entrant-count brackets). */
 export type PayoutBracketId =
   | "<10"
@@ -19,6 +21,14 @@ export type PayoutBracketId =
   | "271-300";
 
 export type PayoutCalculationInput = {
+  /** False for a prizes-only race: nobody is paid cash and the racers pot is the prize budget. */
+  cashPayoutsEnabled?: boolean;
+  /** How the main purse is split across teams. Defaults to `even`. */
+  payoutFormat?: PayoutFormat;
+  /** Runners per team, fastest first. Needed by `team_size`; estimated from entry count when missing. */
+  teamSizes?: number[];
+  /** Lift checks below the entry fee out of the same team's 1st-place check. */
+  entryFeeTopUp?: boolean;
   /** Entry-based uses the normal percentage waterfall; guaranteed fixes the complete cash purse. */
   cashPayoutMode?: "entry_based" | "guaranteed";
   /** Fixed total cash purse in guaranteed mode; incentives come off the top. */
@@ -96,6 +106,8 @@ export type PlacePayoutLine = {
 export type DivisionPayoutResult = {
   index: number;
   label: string;
+  /** Runners this split assumed for the team (actual when known, otherwise an estimate). */
+  runnerCount?: number;
   /** Total pool for this division before place splits. */
   poolCents: number;
   places: PlacePayoutLine[];
@@ -103,6 +115,7 @@ export type DivisionPayoutResult = {
 };
 
 export type PayoutCalculationResult = {
+  payoutFormat: PayoutFormat;
   cashPayoutMode: "entry_based" | "guaranteed";
   guaranteedCashPayoutCents: number;
   companyFundedCashShortfallCents: number;
@@ -168,6 +181,8 @@ export type DistancePayoutSettingsRow = {
   distance_id: string;
   /** False for prize-only races; divisions still run but no cash reaches racer wallets. */
   cash_payouts_enabled: boolean;
+  payout_format: PayoutFormat;
+  entry_fee_top_up: boolean;
   cash_payout_mode: "entry_based" | "guaranteed";
   guaranteed_cash_payout_cents: number;
   marketing_entry_count: number | null;

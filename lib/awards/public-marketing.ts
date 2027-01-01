@@ -30,6 +30,8 @@ export type PublicAwardMarketing = {
   display: "cash" | "prizes" | "both";
   cashMode: "entry_based" | "guaranteed" | null;
   cashHeadlineCents: number;
+  /** Checks follow real team sizes, so the per-place amounts shown before the race are examples. */
+  cashFollowsTeamSize: boolean;
   modeledEntryCount: number | null;
   modeledEntryFeeCents: number | null;
   cashPools: PublicCashPool[];
@@ -112,6 +114,7 @@ export async function loadPublicAwardMarketing(
 
     let cashMode: PublicAwardMarketing["cashMode"] = null;
     let cashHeadlineCents = 0;
+    let cashFollowsTeamSize = false;
     let modeledEntryCount: number | null = null;
     let modeledEntryFeeCents: number | null = null;
     let cashPools: PublicCashPool[] = [];
@@ -124,6 +127,7 @@ export async function loadPublicAwardMarketing(
       });
       const result = calculateEventPayout(input);
       cashMode = result.cashPayoutMode;
+      cashFollowsTeamSize = result.payoutFormat === "team_size";
       modeledEntryCount = input.entryCount;
       modeledEntryFeeCents = input.entryFeeCents;
       cashHeadlineCents =
@@ -192,6 +196,7 @@ export async function loadPublicAwardMarketing(
       display: showCash && prizes.length > 0 ? "both" : showCash ? "cash" : "prizes",
       cashMode,
       cashHeadlineCents,
+      cashFollowsTeamSize,
       modeledEntryCount,
       modeledEntryFeeCents,
       cashPools,

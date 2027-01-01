@@ -53,6 +53,23 @@ export default async function AdminFinancePage() {
 
       <section className="mt-10">
         <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Headline Metrics</h2>
+        <div className="mt-4 rounded-xl border-2 border-[#E87722]/30 bg-[#fff8f3] p-6">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#E87722]">Given back to runners</p>
+          <p className="font-display mt-2 text-4xl font-bold tabular-nums text-[#1E3A5F]">
+            {formatUsdFromCents(lifetime.runnerPayoutCents + lifetime.prizeRetailValueCents)}
+          </p>
+          <p className="mt-2 text-sm text-[#1E3A5F]/75">
+            {formatUsdFromCents(lifetime.runnerPayoutCents)} in cash and{" "}
+            {formatUsdFromCents(lifetime.prizeRetailValueCents)} in prizes at retail value (
+            {lifetime.prizeAwardCount.toLocaleString()} won, {formatUsdFromCents(lifetime.prizeCostCents)} actual cost)
+          </p>
+          <p className="mt-1 text-sm text-[#1E3A5F]/70">
+            YTD:{" "}
+            <span className="font-semibold tabular-nums">
+              {formatUsdFromCents(ytd.runnerPayoutCents + ytd.prizeRetailValueCents)}
+            </span>
+          </p>
+        </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard
             label="Checks paid out"

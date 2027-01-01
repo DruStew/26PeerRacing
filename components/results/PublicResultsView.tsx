@@ -38,7 +38,7 @@ export function PublicResultsView({ results }: { results: PublicResults }) {
           </div>
           <div className="rounded-lg border border-[#E87722]/30 bg-[#E87722]/5 px-3 py-2">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#E87722]">
-              {r.showTotalAwardValue ? "Cash + prize value" : "Cash payout"}
+              {r.showTotalAwardValue ? (r.totalPayoutCents > 0 ? "Cash and prizes" : "Prizes won") : "Cash payout"}
             </p>
             <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">
               {formatUsd(r.totalPayoutCents + (r.showTotalAwardValue ? r.totalPrizeRetailValueCents : 0))}

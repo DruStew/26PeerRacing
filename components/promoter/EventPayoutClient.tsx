@@ -37,6 +37,8 @@ import {
   PAYOUT_BRACKET_ORDER,
   PAYOUT_SCHEDULE,
 } from "@/lib/payout";
+import { PayoutFormatPicker } from "@/components/promoter/PayoutFormatPicker";
+import type { PayoutFormat } from "@/lib/payout/formats";
 import { calculateNumDivisions, calculateNumPayoutSlots } from "@/lib/algorithm";
 import type { DistancePayoutSettingsRow, PayoutBracketId, PayoutCalculationInput } from "@/lib/payout/types";
 import {
@@ -148,6 +150,8 @@ type DistanceOption = { id: string; label: string; entry_fee_cents: number };
 
 type FormState = {
   cashPayoutsEnabled: boolean;
+  payoutFormat: PayoutFormat;
+  entryFeeTopUp: boolean;
   cashPayoutMode: "entry_based" | "guaranteed";
   guaranteedCashPayoutCents: number;
   entryCount: number;
@@ -188,6 +192,8 @@ function rowToForm(
         const eliteDivisionIndex = Math.min(divisionCount - 1, Math.max(0, row.elite_division_index));
         return {
           cashPayoutsEnabled: row.cash_payouts_enabled !== false,
+          payoutFormat: row.payout_format ?? "even",
+          entryFeeTopUp: row.entry_fee_top_up === true,
           cashPayoutMode: row.cash_payout_mode ?? "entry_based",
           guaranteedCashPayoutCents: row.guaranteed_cash_payout_cents ?? 0,
           entryCount: row.marketing_entry_count ?? row.entry_count_override ?? liveEntryCount,
@@ -222,6 +228,8 @@ function rowToForm(
       })()
     : {
         cashPayoutsEnabled: true,
+        payoutFormat: d.payout_format,
+        entryFeeTopUp: d.entry_fee_top_up,
         cashPayoutMode: "entry_based",
         guaranteedCashPayoutCents: 0,
         entryCount: liveEntryCount,
@@ -252,16 +260,19 @@ function rowToForm(
 
 function formToInput(f: FormState): PayoutCalculationInput {
   return {
-    cashPayoutMode: f.cashPayoutsEnabled ? f.cashPayoutMode : "entry_based",
-    guaranteedCashPayoutCents: f.cashPayoutsEnabled ? f.guaranteedCashPayoutCents : 0,
+    cashPayoutsEnabled: f.cashPayoutsEnabled,
+    payoutFormat: f.payoutFormat,
+    entryFeeTopUp: f.entryFeeTopUp,
+    cashPayoutMode: f.cashPayoutMode,
+    guaranteedCashPayoutCents: f.guaranteedCashPayoutCents,
     entryCount: f.entryCount,
     entryFeeCents: f.entryFeeCents,
     processingFeeFraction: f.processingFeePercent / 100,
     shootoutFraction: f.shootoutPercent / 100,
-    prHoldingFraction: f.cashPayoutsEnabled ? f.prHoldingPercent / 100 : 1,
+    prHoldingFraction: f.prHoldingPercent / 100,
     producerFractionOfPrHolding: f.producerShareOfPrPercent / 100,
-    trueAddedMoneyCents: f.cashPayoutsEnabled ? f.trueAddedMoneyCents : 0,
-    femaleIncentiveFromRacersPotCents: f.cashPayoutsEnabled ? f.femaleIncentiveCents : 0,
+    trueAddedMoneyCents: f.trueAddedMoneyCents,
+    femaleIncentiveFromRacersPotCents: f.femaleIncentiveCents,
     femaleIncentiveDivisionCount: f.femaleIncentiveDivisionCount,
     femaleIncentivePlacesToPay: SCHEDULE_PLACES_TO_PAY,
     femaleIncentiveDivisionLabels: divisionLabelsForCount(f.femaleIncentiveDivisionCount),
@@ -269,7 +280,7 @@ function formToInput(f: FormState): PayoutCalculationInput {
     femaleIncentiveManualBracket:
       f.femaleIncentiveScheduleMode === "manual" ? f.femaleIncentiveManualBracket : undefined,
     femaleIncentiveBracketEntryCount: Math.max(0, f.marketingFemaleEntryCount),
-    militaryIncentiveFromRacersPotCents: f.cashPayoutsEnabled ? f.militaryIncentiveCents : 0,
+    militaryIncentiveFromRacersPotCents: f.militaryIncentiveCents,
     militaryIncentiveDivisionCount: f.militaryIncentiveDivisionCount,
     militaryIncentivePlacesToPay: SCHEDULE_PLACES_TO_PAY,
     militaryIncentiveDivisionLabels: divisionLabelsForCount(f.militaryIncentiveDivisionCount),
@@ -277,7 +288,7 @@ function formToInput(f: FormState): PayoutCalculationInput {
     militaryIncentiveManualBracket:
       f.militaryIncentiveScheduleMode === "manual" ? f.militaryIncentiveManualBracket : undefined,
     militaryIncentiveBracketEntryCount: Math.max(0, f.marketingMilitaryEntryCount),
-    eliteDivisionCarveFromPoolCents: f.cashPayoutsEnabled ? f.eliteDivisionCarveCents : 0,
+    eliteDivisionCarveFromPoolCents: f.eliteDivisionCarveCents,
     divisionCount: f.divisionCount,
     eliteDivisionIndex: f.eliteDivisionIndex,
     scheduleMode: f.scheduleMode,
@@ -559,6 +570,16 @@ export function EventPayoutClient({
     [form],
   );
 
+  /** Both cash formats on this race's numbers, for the producer's side-by-side. */
+  const comparison = useMemo(() => {
+    if (!form) return null;
+    const input = { ...formToInput(form), cashPayoutsEnabled: true };
+    return {
+      even: calculateEventPayout({ ...input, payoutFormat: "even" }),
+      teamSize: calculateEventPayout({ ...input, payoutFormat: "team_size" }),
+    };
+  }, [form]);
+
   /** Marketing headline number: every place that pays a check, across main divisions and both incentive pools. */
   const checksPaidCount = useMemo(() => {
     if (!result) return 0;
@@ -572,7 +593,7 @@ export function EventPayoutClient({
   }, [result]);
 
   const plannedPrizeTotals = useMemo(() => {
-    if (!form || !prizeSettings) return { costCents: 0, retailValueCents: 0, awardCount: 0 };
+    if (!form || !prizeSettings) return { costCents: 0, retailValueCents: 0, awardCount: 0, noCostCount: 0 };
     const categoryDivisions = [
       {
         enabled: prizeSettings.main_prizes_enabled,
@@ -593,6 +614,7 @@ export function EventPayoutClient({
     let costCents = 0;
     let retailValueCents = 0;
     let awardCount = 0;
+    let noCostCount = 0;
     for (const group of categoryDivisions) {
       if (!group.enabled) continue;
       for (const division of group.labels) {
@@ -601,11 +623,12 @@ export function EventPayoutClient({
             costCents += prize.cost_cents;
             retailValueCents += prize.retail_value_cents;
             awardCount += 1;
+            if (prize.cost_cents === 0) noCostCount += 1;
           }
         }
       }
     }
-    return { costCents, retailValueCents, awardCount };
+    return { costCents, retailValueCents, awardCount, noCostCount };
   }, [form, prizeRules, prizeSettings]);
 
   const femaleAwardDivisions = useMemo(() => {
@@ -681,6 +704,8 @@ export function EventPayoutClient({
         body: JSON.stringify({
           distance_id: selectedDistanceId,
           cash_payouts_enabled: form.cashPayoutsEnabled,
+          payout_format: form.payoutFormat,
+          entry_fee_top_up: form.entryFeeTopUp,
           cash_payout_mode: form.cashPayoutMode,
           guaranteed_cash_payout_cents: form.guaranteedCashPayoutCents,
           processing_fee_percent: form.processingFeePercent,
@@ -802,6 +827,30 @@ export function EventPayoutClient({
         </div>
       </div>
 
+      {result && comparison ? (
+        <PayoutFormatPicker
+          choice={form.cashPayoutsEnabled ? form.payoutFormat : "prizes"}
+          onChange={(choice) =>
+            setForm((f) =>
+              f
+                ? choice === "prizes"
+                  ? { ...f, cashPayoutsEnabled: false }
+                  : { ...f, cashPayoutsEnabled: true, payoutFormat: choice }
+                : f,
+            )
+          }
+          even={comparison.even}
+          teamSize={comparison.teamSize}
+          prizeBudgetCents={form.cashPayoutsEnabled ? 0 : result.contestantPoolCents}
+          addOnTeam={DIVISION_NAMES[form.eliteDivisionIndex]}
+          entryCount={form.entryCount}
+          entryFeeCents={form.entryFeeCents}
+          entryFeeTopUp={form.entryFeeTopUp}
+          onChangeEntryFeeTopUp={(on) => setForm((f) => (f ? { ...f, entryFeeTopUp: on } : f))}
+          prizes={plannedPrizeTotals}
+        />
+      ) : null}
+
       <div className="grid gap-10 lg:grid-cols-2">
       <div className="space-y-6">
         <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
@@ -863,23 +912,6 @@ export function EventPayoutClient({
 
         <section className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm">
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Cash Awards</h2>
-          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] p-4">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-[#E87722]"
-              checked={form.cashPayoutsEnabled}
-              onChange={(e) =>
-                setForm((f) => (f ? { ...f, cashPayoutsEnabled: e.target.checked } : f))
-              }
-            />
-            <span>
-              <span className="block text-sm font-semibold text-[#1E3A5F]">Pay cash awards for this distance</span>
-              <span className="mt-1 block text-xs leading-relaxed text-[#1E3A5F]/65">
-                Turn this off for a prize-only race. Divisions and placements still publish, but racers receive no wallet
-                credit. Net entry revenue follows the PR holding and producer split.
-              </span>
-            </span>
-          </label>
           {form.cashPayoutsEnabled ? (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="block text-sm font-medium text-[#1E3A5F]">
@@ -911,8 +943,8 @@ export function EventPayoutClient({
           ) : null}
           {!form.cashPayoutsEnabled ? (
             <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-              Prize-only mode is active. Cash incentive amounts, true added money, and the elite cash carve are ignored
-              until cash awards are turned back on.
+              This race pays prizes only. Racers get no wallet credit, and the racers pot plus any added money is the
+              prize budget. Cash incentives and the team add-on are ignored.
             </p>
           ) : null}
           {form.cashPayoutsEnabled && form.cashPayoutMode === "entry_based" ? (
@@ -940,9 +972,7 @@ export function EventPayoutClient({
         </section>
 
         <section
-          className={`rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm ${
-            form.cashPayoutsEnabled ? "" : "opacity-60"
-          }`}
+          className="rounded-xl border border-[#1E3A5F]/10 bg-white p-6 shadow-sm"
         >
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Fees & Splits</h2>
           {form.cashPayoutsEnabled && form.cashPayoutMode === "guaranteed" ? (

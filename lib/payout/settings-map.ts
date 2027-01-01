@@ -1,3 +1,4 @@
+import { parsePayoutFormat } from "./formats";
 import type { DistancePayoutSettingsRow, PayoutBracketId, PayoutCalculationInput } from "./types";
 
 const PEER_TEAM_NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"] as const;
@@ -15,20 +16,21 @@ export function payoutSettingsToCalculationInput(
   const femaleSch = row.female_incentive_schedule_mode === "manual" ? "manual" : "auto";
   const militarySch = row.military_incentive_schedule_mode === "manual" ? "manual" : "auto";
   return {
+    cashPayoutsEnabled: row.cash_payouts_enabled !== false,
+    payoutFormat: parsePayoutFormat(row.payout_format),
+    entryFeeTopUp: row.entry_fee_top_up === true,
     cashPayoutMode: row.cash_payout_mode ?? "entry_based",
     guaranteedCashPayoutCents: row.guaranteed_cash_payout_cents ?? 0,
     entryCount: row.marketing_entry_count ?? row.entry_count_override ?? live.entryCount,
     entryFeeCents: row.marketing_entry_fee_cents ?? row.entry_fee_cents_override ?? live.entryFeeCents,
     processingFeeFraction: Number(row.processing_fee_fraction),
     shootoutFraction: Number(row.shootout_fraction ?? 0),
-    prHoldingFraction: row.cash_payouts_enabled === false ? 1 : Number(row.pr_holding_fraction),
+    prHoldingFraction: Number(row.pr_holding_fraction),
     producerFractionOfPrHolding: Number(row.producer_fraction_of_pr_holding),
-    trueAddedMoneyCents: row.cash_payouts_enabled === false ? 0 : row.true_added_money_cents,
-    femaleIncentiveFromRacersPotCents:
-      row.cash_payouts_enabled === false ? 0 : Math.max(0, Math.round(Number(row.female_incentive_cents ?? 0))),
-    militaryIncentiveFromRacersPotCents:
-      row.cash_payouts_enabled === false ? 0 : Math.max(0, Math.round(Number(row.military_incentive_cents ?? 0))),
-    eliteDivisionCarveFromPoolCents: row.cash_payouts_enabled === false ? 0 : row.elite_division_carve_cents,
+    trueAddedMoneyCents: row.true_added_money_cents,
+    femaleIncentiveFromRacersPotCents: Math.max(0, Math.round(Number(row.female_incentive_cents ?? 0))),
+    militaryIncentiveFromRacersPotCents: Math.max(0, Math.round(Number(row.military_incentive_cents ?? 0))),
+    eliteDivisionCarveFromPoolCents: row.elite_division_carve_cents,
     divisionCount: row.division_count,
     eliteDivisionIndex: row.elite_division_index,
     scheduleMode: row.schedule_mode,
@@ -75,6 +77,8 @@ export function defaultDistancePayoutSettings(distanceId: string): Omit<Distance
   return {
     distance_id: distanceId,
     cash_payouts_enabled: true,
+    payout_format: "even",
+    entry_fee_top_up: true,
     cash_payout_mode: "entry_based",
     guaranteed_cash_payout_cents: 0,
     marketing_entry_count: null,

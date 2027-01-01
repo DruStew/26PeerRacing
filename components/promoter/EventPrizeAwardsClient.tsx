@@ -439,35 +439,41 @@ export function EventPrizeAwardsClient({
                   ) : null}
                   <div className="mt-3 space-y-3">
                     {atPlace.rules.map((rule, ruleIndex) => (
-                      <div key={`${place}-${rule.id ?? `new-${ruleIndex}`}`} className="grid gap-2 rounded-lg bg-white p-3 ring-1 ring-[#1E3A5F]/10 sm:grid-cols-[1fr_9rem_9rem_auto]">
-                        <input
-                          className={inputClass}
-                          aria-label="Prize name"
-                          placeholder="Prize name"
-                          disabled={atPlace.inherited}
-                          value={rule.prize_name}
-                          onChange={(e) => replacePlace(place, atPlace.rules.map((item, i) => i === ruleIndex ? { ...item, prize_name: e.target.value } : item))}
-                        />
-                        <input
-                          className={inputClass}
-                          aria-label="Company cost"
-                          placeholder="Cost $"
-                          inputMode="decimal"
-                          disabled={atPlace.inherited}
-                          value={centsToDollars(rule.cost_cents)}
-                          onChange={(e) => replacePlace(place, atPlace.rules.map((item, i) => i === ruleIndex ? { ...item, cost_cents: dollarsToCents(e.target.value) } : item))}
-                        />
-                        <input
-                          className={inputClass}
-                          aria-label="Retail value"
-                          placeholder="Retail $"
-                          inputMode="decimal"
-                          disabled={atPlace.inherited}
-                          value={centsToDollars(rule.retail_value_cents)}
-                          onChange={(e) => replacePlace(place, atPlace.rules.map((item, i) => i === ruleIndex ? { ...item, retail_value_cents: dollarsToCents(e.target.value) } : item))}
-                        />
+                      <div key={`${place}-${rule.id ?? `new-${ruleIndex}`}`} className="grid gap-2 rounded-lg bg-white p-3 ring-1 ring-[#1E3A5F]/10 sm:grid-cols-[1fr_9rem_9rem_auto] sm:items-end">
+                        <label className="block text-xs font-medium text-[#1E3A5F]">
+                          Prize
+                          <input
+                            className={`${inputClass} mt-1`}
+                            placeholder="Prize name"
+                            disabled={atPlace.inherited}
+                            value={rule.prize_name}
+                            onChange={(e) => replacePlace(place, atPlace.rules.map((item, i) => i === ruleIndex ? { ...item, prize_name: e.target.value } : item))}
+                          />
+                        </label>
+                        <label className="block text-xs font-medium text-[#1E3A5F]">
+                          Actual cost
+                          <input
+                            className={`${inputClass} mt-1`}
+                            placeholder="Cost $"
+                            inputMode="decimal"
+                            disabled={atPlace.inherited}
+                            value={centsToDollars(rule.cost_cents)}
+                            onChange={(e) => replacePlace(place, atPlace.rules.map((item, i) => i === ruleIndex ? { ...item, cost_cents: dollarsToCents(e.target.value) } : item))}
+                          />
+                        </label>
+                        <label className="block text-xs font-medium text-[#1E3A5F]">
+                          Retail value
+                          <input
+                            className={`${inputClass} mt-1`}
+                            placeholder="Retail $"
+                            inputMode="decimal"
+                            disabled={atPlace.inherited}
+                            value={centsToDollars(rule.retail_value_cents)}
+                            onChange={(e) => replacePlace(place, atPlace.rules.map((item, i) => i === ruleIndex ? { ...item, retail_value_cents: dollarsToCents(e.target.value) } : item))}
+                          />
+                        </label>
                         {!atPlace.inherited ? (
-                          <button type="button" className="rounded-md px-2 text-sm font-semibold text-red-700 hover:bg-red-50" onClick={() => replacePlace(place, atPlace.rules.filter((_, i) => i !== ruleIndex))}>
+                          <button type="button" className="rounded-md px-2 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" onClick={() => replacePlace(place, atPlace.rules.filter((_, i) => i !== ruleIndex))}>
                             Remove
                           </button>
                         ) : null}
@@ -494,7 +500,7 @@ export function EventPrizeAwardsClient({
               {saving ? "Saving…" : "Save prize schedule"}
             </button>
             <span className="text-xs text-[#1E3A5F]/60">
-              Entered template totals: company cost ${(totals.cost / 100).toLocaleString()} · retail ${(totals.retail / 100).toLocaleString()}
+              Entered template totals: actual cost ${(totals.cost / 100).toLocaleString()} · retail ${(totals.retail / 100).toLocaleString()}
             </span>
           </div>
           {message ? <p className="mt-3 text-sm font-medium text-emerald-800">{message}</p> : null}

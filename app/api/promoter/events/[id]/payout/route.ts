@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { defaultDistancePayoutSettings } from "@/lib/payout/settings-map";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { isValidBracketId } from "@/lib/payout/bracket";
+import { parsePayoutFormat } from "@/lib/payout/formats";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
@@ -198,6 +199,8 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
 
   const defaults = defaultDistancePayoutSettings(distanceId);
   const cash_payouts_enabled = body.cash_payouts_enabled !== false;
+  const payout_format = parsePayoutFormat(body.payout_format);
+  const entry_fee_top_up = body.entry_fee_top_up === true;
   const cash_payout_mode = body.cash_payout_mode === "guaranteed" ? "guaranteed" : "entry_based";
   const guaranteed_cash_payout_cents = Math.max(
     0,
@@ -315,6 +318,8 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   const row: Omit<DistancePayoutSettingsRow, "updated_at"> = {
     ...defaults,
     cash_payouts_enabled,
+    payout_format,
+    entry_fee_top_up,
     cash_payout_mode,
     guaranteed_cash_payout_cents,
     marketing_entry_count,

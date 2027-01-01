@@ -637,6 +637,12 @@ export default async function EventPage({
                                 come off the top before main divisions split the remainder.
                               </p>
                             )}
+                            {awards.cashFollowsTeamSize ? (
+                              <p className="mt-1 text-xs leading-relaxed text-[#1E3A5F]/70">
+                                Each team&apos;s money matches its share of the runners, so the checks below are an
+                                example and change with the real team sizes.
+                              </p>
+                            ) : null}
                             <div className="mt-3 space-y-3">
                               {awards.cashPools.map((pool) => (
                                 <div key={pool.title}>
