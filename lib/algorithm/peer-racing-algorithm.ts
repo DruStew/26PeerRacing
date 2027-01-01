@@ -90,7 +90,8 @@ function setEntryDivisions(
   winners.set(dl(i), []);
 
   for (const e of entries) {
-    if (e.timeH() >= nd) {
+    // `while`, not `if`: when nobody finished in a team, the next runner has to skip past it.
+    while (e.timeH() >= nd) {
       cd = nd;
       nd = divisionsList.shift()!;
       i += 1;

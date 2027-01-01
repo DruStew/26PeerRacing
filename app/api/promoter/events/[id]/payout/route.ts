@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { defaultDistancePayoutSettings } from "@/lib/payout/settings-map";
+import { parseTeamCountMode } from "@/lib/payout/team-count";
+import { loadFinishersForDistance } from "@/lib/results-console/finishers";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { isValidBracketId } from "@/lib/payout/bracket";
 import { parsePayoutFormat } from "@/lib/payout/formats";
@@ -79,6 +81,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       .range(from, to),
   );
 
+  // The team count follows finishers, never entries. Until times come in there are none.
+  const { finishers } = await loadFinishersForDistance(service, eventId, distanceId);
+
   const entryRows = (entriesForCheckIn ?? []) as {
     user_id: string | null;
     kiosk_checked_in_at: string | null;
@@ -122,6 +127,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     },
     settings: settings ?? null,
     suggestedEntryCount: entryCount ?? 0,
+    finisherCount: finishers.length,
     suggestedFeeCents,
     femaleEntryCount,
     militaryEntryCount,
@@ -182,6 +188,7 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   const military_incentive_cents = Math.max(0, Math.round(Number(body.military_incentive_cents ?? 0)));
   const elite_division_carve_cents = Math.round(Number(body.elite_division_carve_cents ?? 0));
   const division_count = Math.min(5, Math.max(1, Math.floor(Number(body.division_count ?? 1))));
+  const team_count_mode = parseTeamCountMode(body.team_count_mode);
   const elite_division_index = Math.max(0, Math.floor(Number(body.elite_division_index ?? 0)));
   const schedule_mode = body.schedule_mode === "manual" ? "manual" : "auto";
   const manual_bracket =
@@ -253,7 +260,8 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
   }
 
   const payout_format = parsePayoutFormat(body.payout_format);
-  const prizeList = validatePrizeList(body.prizes ?? [], division_count);
+  // With an automatic count the race can still end up with any number of teams.
+  const prizeList = validatePrizeList(body.prizes ?? [], team_count_mode === "auto" ? 5 : division_count);
   if (!prizeList.ok) {
     return NextResponse.json({ ok: false, error: prizeList.error }, { status: 400 });
   }
@@ -285,6 +293,7 @@ export async function PUT(request: Request, ctx: { params: Promise<{ id: string 
       military_incentive_schedule_mode === "manual" ? military_incentive_manual_bracket : null,
     elite_division_carve_cents,
     division_count,
+    team_count_mode,
     elite_division_index,
     schedule_mode,
     manual_bracket: schedule_mode === "manual" ? manual_bracket : null,

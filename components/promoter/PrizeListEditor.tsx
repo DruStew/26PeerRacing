@@ -20,11 +20,14 @@ const EVERY_TEAM = "every";
 export function PrizeListEditor({
   prizes,
   teams,
+  teamsAreEstimate,
   required,
   onChange,
 }: {
   prizes: PrizeListItem[];
   teams: string[];
+  /** True while the team count follows finishers, so it can still change on race day. */
+  teamsAreEstimate: boolean;
   /** True for a prizes-only race, where the list is the whole payout. */
   required: boolean;
   onChange: (prizes: PrizeListItem[]) => void;
@@ -156,10 +159,19 @@ export function PrizeListEditor({
         </p>
       ) : null}
 
+      {teamsAreEstimate && prizes.length > 0 ? (
+        <p className="mt-4 text-sm text-[#1E3A5F]/75">
+          The number of teams can still change with the finishers. To buy prizes for a fixed number of teams, pick the
+          number under Payout Schedule.
+        </p>
+      ) : null}
+
       {stranded.length > 0 ? (
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          {stranded.length === 1 ? "One prize is" : `${stranded.length} prizes are`} set for a team this race no longer
-          has. Remove {stranded.length === 1 ? "it" : "them"} or raise the number of teams before you save.
+          {stranded.length === 1 ? "One prize is" : `${stranded.length} prizes are`} set for a team this race
+          {teamsAreEstimate
+            ? ` won't have at the current estimate. Nobody wins ${stranded.length === 1 ? "it" : "them"} unless more runners finish.`
+            : ` no longer has. Remove ${stranded.length === 1 ? "it" : "them"} or raise the number of teams before you save.`}
         </p>
       ) : null}
 

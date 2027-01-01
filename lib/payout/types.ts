@@ -5,6 +5,7 @@
 
 import type { PrizeListItem } from "@/lib/prizes/types";
 import type { PayoutFormat } from "./formats";
+import type { TeamCountMode } from "./team-count";
 
 /** Column keys from the Payout Schedule tab (entrant-count brackets). */
 export type PayoutBracketId =
@@ -186,6 +187,8 @@ export type DistancePayoutSettingsRow = {
   military_incentive_manual_bracket: PayoutBracketId | null;
   elite_division_carve_cents: number;
   division_count: number;
+  /** auto = the count comes from finishers, and `division_count` is only the last estimate. */
+  team_count_mode: TeamCountMode;
   elite_division_index: number;
   schedule_mode: "auto" | "manual";
   manual_bracket: PayoutBracketId | null;

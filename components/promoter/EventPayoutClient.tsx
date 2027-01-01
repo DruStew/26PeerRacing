@@ -14,8 +14,8 @@ import {
   PAYOUT_BRACKET_ORDER,
   PAYOUT_SCHEDULE,
 } from "@/lib/payout";
-import { calculateNumDivisions, calculateNumPayoutSlots } from "@/lib/algorithm";
 import type { PayoutFormat } from "@/lib/payout/formats";
+import { parseTeamCountMode, resolveTeamCount, TEAM_COUNT_RULE_TEXT, type TeamCountMode } from "@/lib/payout/team-count";
 import type { PrizeListItem } from "@/lib/prizes/types";
 import type { DistancePayoutSettingsRow, PayoutBracketId, PayoutCalculationInput } from "@/lib/payout/types";
 
@@ -72,6 +72,7 @@ type FormState = {
   militaryIncentiveManualBracket: PayoutBracketId;
   eliteDivisionCarveCents: number;
   divisionCount: number;
+  teamCountMode: TeamCountMode;
   eliteDivisionIndex: number;
   scheduleMode: "auto" | "manual";
   manualBracket: PayoutBracketId;
@@ -114,6 +115,7 @@ function rowToForm(
           militaryIncentiveManualBracket: (row.military_incentive_manual_bracket as PayoutBracketId) ?? "91-120",
           eliteDivisionCarveCents: row.elite_division_carve_cents,
           divisionCount,
+          teamCountMode: parseTeamCountMode(row.team_count_mode),
           eliteDivisionIndex,
           scheduleMode: row.schedule_mode,
           manualBracket: (row.manual_bracket as PayoutBracketId) ?? "91-120",
@@ -139,7 +141,8 @@ function rowToForm(
         militaryIncentiveScheduleMode: "auto" as const,
         militaryIncentiveManualBracket: "91-120",
         eliteDivisionCarveCents: 0,
-        divisionCount: 5,
+        divisionCount: d.division_count,
+        teamCountMode: d.team_count_mode,
         eliteDivisionIndex: 0,
         scheduleMode: "auto" as const,
         manualBracket: "91-120",
@@ -148,6 +151,12 @@ function rowToForm(
         prizes: d.prizes,
       };
   return r as FormState;
+}
+
+/** In automatic mode the number of teams is worked out, not typed, so fill it in before using the form. */
+function withTeamCount(f: FormState, fieldSize: number): FormState {
+  const divisionCount = resolveTeamCount({ team_count_mode: f.teamCountMode, division_count: f.divisionCount }, fieldSize);
+  return { ...f, divisionCount, eliteDivisionIndex: Math.min(f.eliteDivisionIndex, divisionCount - 1) };
 }
 
 function formToInput(
@@ -199,19 +208,23 @@ function DivisionCountSelect({
   label,
   value,
   onChange,
+  automatic,
 }: {
   label: string;
   value: number;
   onChange: (n: number) => void;
+  /** Adds an "Automatic" choice on top of the fixed numbers. */
+  automatic?: { on: boolean; onSelect: () => void };
 }) {
   return (
     <label className="block text-sm font-medium text-[#1E3A5F]">
       {label}
       <select
         className={inputClass}
-        value={Math.max(1, Math.min(MAX_DIVISIONS, Math.floor(value)))}
-        onChange={(e) => onChange(Number(e.target.value))}
+        value={automatic?.on ? "auto" : Math.max(1, Math.min(MAX_DIVISIONS, Math.floor(value)))}
+        onChange={(e) => (e.target.value === "auto" ? automatic?.onSelect() : onChange(Number(e.target.value)))}
       >
+        {automatic ? <option value="auto">Automatic, from finishers</option> : null}
         {DIVISION_NAMES.map((name, i) => {
           const n = i + 1;
           const range = n === 1 ? name : `${DIVISION_NAMES[0]}–${name}`;
@@ -278,7 +291,13 @@ export function EventPayoutClient({
   const [liveEntryCount, setLiveEntryCount] = useState(0);
   const [liveFeeCents, setLiveFeeCents] = useState(0);
   const [selectedLabel, setSelectedLabel] = useState(distances[0]?.label ?? "");
-  const [form, setForm] = useState<FormState | null>(null);
+  const [draft, setForm] = useState<FormState | null>(null);
+  const [finisherCount, setFinisherCount] = useState(0);
+  /** Finishers once times are in. Before that, the best guess is that every entry finishes. */
+  const form = useMemo(
+    () => (draft ? withTeamCount(draft, finisherCount > 0 ? finisherCount : draft.entryCount) : null),
+    [draft, finisherCount],
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -306,6 +325,7 @@ export function EventPayoutClient({
         error?: string;
         settings?: DistancePayoutSettingsRow | null;
         suggestedEntryCount?: number;
+        finisherCount?: number;
         suggestedFeeCents?: number;
         distance?: { label: string };
         checkedInCount?: number;
@@ -322,6 +342,7 @@ export function EventPayoutClient({
       const liveC = json.suggestedEntryCount ?? 0;
       const liveF = json.suggestedFeeCents ?? 0;
       setLiveEntryCount(liveC);
+      setFinisherCount(json.finisherCount ?? 0);
       setLiveFeeCents(liveF);
       setFemaleEntryCount(json.femaleEntryCount ?? 0);
       setMilitaryEntryCount(json.militaryEntryCount ?? 0);
@@ -381,19 +402,6 @@ export function EventPayoutClient({
     [form?.entryCount],
   );
 
-  /**
-   * Peer Racing algorithm's field-size suggestion (same tables as the division
-   * algorithm). Suggestion only — never applied without the producer clicking.
-   */
-  const algorithmSuggestion = useMemo(() => {
-    const count = form?.entryCount ?? 0;
-    if (count < 1) return null;
-    return {
-      divisions: calculateNumDivisions(count),
-      paidPlaces: calculateNumPayoutSlots(count),
-    };
-  }, [form?.entryCount]);
-
   const femaleAutoScheduleColumn = useMemo(
     () => entryCountToBracket(femaleEntryCount),
     [femaleEntryCount],
@@ -436,6 +444,7 @@ export function EventPayoutClient({
             form.militaryIncentiveScheduleMode === "manual" ? form.militaryIncentiveManualBracket : null,
           elite_division_carve_cents: form.eliteDivisionCarveCents,
           division_count: form.divisionCount,
+          team_count_mode: form.teamCountMode,
           elite_division_index: form.eliteDivisionIndex,
           schedule_mode: form.scheduleMode,
           manual_bracket: form.scheduleMode === "manual" ? form.manualBracket : null,
@@ -468,6 +477,7 @@ export function EventPayoutClient({
       return {
         ...f,
         divisionCount: count,
+        teamCountMode: "manual",
         eliteDivisionIndex: Math.min(f.eliteDivisionIndex, count - 1),
       };
     });
@@ -575,6 +585,7 @@ export function EventPayoutClient({
         key={selectedDistanceId}
         prizes={form.prizes}
         teams={divisionLabelsForCount(form.divisionCount)}
+        teamsAreEstimate={form.teamCountMode === "auto"}
         required={form.payoutFormat === "prizes"}
         onChange={(prizes) => setForm((f) => (f ? { ...f, prizes } : f))}
       />
@@ -685,61 +696,47 @@ export function EventPayoutClient({
           <h2 className="font-display text-lg font-semibold text-[#1E3A5F]">Payout Schedule</h2>
           <p className="mt-1 text-xs text-[#1E3A5F]/65">
             {form.payoutFormat === "prizes"
-              ? "This race pays prizes only, so there is no cash schedule to set. Choose how many teams the field splits into."
+              ? "This race pays prizes only, so there is no cash schedule to set. The number of teams follows the finishers unless you pick one."
               : "Choose teams, which PR payout column applies, optional extra for one team, and female/military incentives. True added money is set in Fees & Splits above."}
           </p>
 
           <h3 className="mt-6 text-sm font-semibold text-[#1E3A5F]">Peer Teams & Places Paid</h3>
           {form.payoutFormat === "even" ? (
             <p className="mt-1 text-xs text-[#1E3A5F]/65">
-              Choose how many Peer Racing teams receive payouts. Next, pick the payout schedule column; place
-              weights follow that column.
+              The number of teams follows the finishers unless you pick one. Next, pick the payout schedule column;
+              place weights follow that column.
             </p>
           ) : null}
           <div className="mt-3 max-w-xs">
             <DivisionCountSelect
-              label="Teams to pay"
+              label="Number of teams"
               value={form.divisionCount}
               onChange={setDivisionCount}
+              automatic={{
+                on: form.teamCountMode === "auto",
+                onSelect: () => setForm((f) => (f ? { ...f, teamCountMode: "auto" } : f)),
+              }}
             />
           </div>
-
-          {form.payoutFormat !== "prizes" ? (
-          <>
-          {algorithmSuggestion ? (
-            <div className="mt-4 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">
-                Peer Racing algorithm suggestion
+          {form.teamCountMode === "auto" ? (
+            <div className="mt-3 rounded-lg border border-[#1E3A5F]/15 bg-[#fafbfc] px-4 py-3 text-sm text-[#1E3A5F]">
+              <p>
+                <span className="font-semibold">
+                  {form.divisionCount} {form.divisionCount === 1 ? "team" : "teams"}
+                </span>{" "}
+                {finisherCount > 0
+                  ? `from ${finisherCount} ${finisherCount === 1 ? "finish time" : "finish times"} so far.`
+                  : form.entryCount > 0
+                    ? `if all ${form.entryCount} entries finish.`
+                    : "until entries come in."}{" "}
+                The final number comes from who finishes. No-shows and DNFs don&apos;t count.
               </p>
-              <p className="mt-1 text-sm text-[#1E3A5F]/80">
-                For <span className="font-semibold">{form.entryCount}</span>{" "}
-                {form.entryCount === 1 ? "entry" : "entries"}:{" "}
-                <span className="font-semibold">{algorithmSuggestion.divisions}</span>{" "}
-                {algorithmSuggestion.divisions === 1 ? "team" : "teams"} ·{" "}
-                <span className="font-semibold">{algorithmSuggestion.paidPlaces}</span> paid{" "}
-                {algorithmSuggestion.paidPlaces === 1 ? "place" : "places"} per team
-              </p>
-              {form.divisionCount === algorithmSuggestion.divisions && form.scheduleMode === "auto" ? (
-                <p className="mt-1.5 text-xs text-emerald-800">Matches your current settings.</p>
-              ) : (
-                <button
-                  type="button"
-                  className="mt-2 rounded-md border border-[#1E3A5F]/25 px-3 py-1.5 text-xs font-semibold text-[#1E3A5F] hover:border-[#E87722] hover:text-[#E87722]"
-                  onClick={() => {
-                    setDivisionCount(algorithmSuggestion.divisions);
-                    setForm((f) => (f ? { ...f, scheduleMode: "auto" } : f));
-                  }}
-                >
-                  Use suggestion
-                </button>
-              )}
-              <p className="mt-1.5 text-xs text-[#1E3A5F]/55">
-                Suggestion only — your saved settings always control the race. Paid places follow the auto schedule
-                column; switch to manual below to override.
-              </p>
+              <p className="mt-1.5 text-xs text-[#1E3A5F]/70">{TEAM_COUNT_RULE_TEXT}</p>
             </div>
           ) : null}
 
+          {form.payoutFormat !== "prizes" ? (
+          <>
           {form.payoutFormat === "even" ? (
           <>
           <h3 className="mt-8 text-sm font-semibold text-[#1E3A5F]">Peer Racing Advised Payout Schedules</h3>

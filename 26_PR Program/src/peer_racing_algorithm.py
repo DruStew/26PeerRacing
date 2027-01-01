@@ -251,7 +251,7 @@ def set_entry_divisions(entries, divisions_h, race_finances, incentive_run):
 	winners[dl(i)] = []
 
 	for e in entries:
-		if (e.time_h() >= nd): #time exceeds next division
+		while (e.time_h() >= nd): #time exceeds next division (loop so an empty division is skipped)
 			cd = nd
 			nd = divisions_list.pop(0)
 			i+=1

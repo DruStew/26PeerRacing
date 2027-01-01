@@ -13,12 +13,12 @@ import type { AlgorithmEntry } from "@/lib/algorithm";
 import {
   computeConsoleResults,
   fmtTime,
-  MIN_FINISHERS,
   type ConsoleComputation,
   type FinisherInput,
 } from "@/lib/results-console/compute";
 import { formatMs } from "@/lib/results-import/parse";
 import { PAYOUT_FORMAT_NAMES } from "@/lib/payout/formats";
+import { MIN_FINISHERS } from "@/lib/payout/team-count";
 import { EmailRunnersPanel } from "@/components/promoter/EmailRunnersPanel";
 import { PrizeWinnersPanel } from "@/components/promoter/PrizeWinnersPanel";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
@@ -496,7 +496,7 @@ export function ResultsConsoleClient({
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Teams</p>
-                <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{comp.main.winners.size}</p>
+                <p className="font-display mt-1 text-2xl font-bold text-[#1E3A5F]">{comp.teamCount}</p>
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E3A5F]/55">Main payouts</p>
@@ -516,7 +516,20 @@ export function ResultsConsoleClient({
               </div>
             </div>
 
-            <p className="mt-4 text-sm text-[#1E3A5F]/75">
+            {smallField ? null : (
+              <p className="mt-4 text-sm text-[#1E3A5F]/75">
+                {comp.teamCountMode === "auto"
+                  ? `${comp.teamCount} teams, set automatically from ${comp.finishers} finishers.`
+                  : `${comp.teamCount} ${comp.teamCount === 1 ? "team" : "teams"}, set by you.`}{" "}
+                <Link
+                  href={`/promoter/events/${eventId}/payout`}
+                  className="font-semibold text-[#E87722] underline-offset-2 hover:underline"
+                >
+                  Change the number of teams
+                </Link>
+              </p>
+            )}
+            <p className="mt-1 text-sm text-[#1E3A5F]/75">
               Payout format: <span className="font-semibold text-[#1E3A5F]">{PAYOUT_FORMAT_NAMES[comp.payoutFormat]}</span>
             </p>
 

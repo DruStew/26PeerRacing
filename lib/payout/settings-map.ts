@@ -84,6 +84,7 @@ export function defaultDistancePayoutSettings(distanceId: string): Omit<Distance
     military_incentive_manual_bracket: null,
     elite_division_carve_cents: 0,
     division_count: 5,
+    team_count_mode: "auto",
     elite_division_index: 0,
     schedule_mode: "auto",
     manual_bracket: null,

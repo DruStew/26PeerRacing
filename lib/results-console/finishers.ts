@@ -152,6 +152,6 @@ export async function loadFinishersForDistance(
     });
   }
 
-  finishers.sort((a, b) => a.timeS - b.timeS);
+  finishers.sort((a, b) => a.timeMs - b.timeMs);
   return { finishers, importedRowCount: allRows.length, error: null };
 }

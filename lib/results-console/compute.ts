@@ -17,6 +17,7 @@ import {
 import type { AlgorithmRunResult, PayoutSource } from "@/lib/algorithm";
 import { parsePayoutFormat, type PayoutFormat } from "@/lib/payout/formats";
 import { matchPrizes, type PrizeMatch } from "@/lib/prizes/match";
+import { MIN_FINISHERS, parseTeamCountMode, resolveTeamCount, type TeamCountMode } from "@/lib/payout/team-count";
 import { calculateEventPayout, defaultDistancePayoutSettings } from "@/lib/payout";
 import type {
   DistancePayoutSettingsRow,
@@ -26,7 +27,6 @@ import type {
 
 export const DIVISION_NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"] as const;
 export const SCHEDULE_PLACES_TO_PAY = 12;
-export const MIN_FINISHERS = 5;
 const ALGORITHM_FAILED = "Algorithm failed on this field — try different percentile cutoffs.";
 
 /** One finisher heading into the algorithm. */
@@ -39,6 +39,8 @@ export interface FinisherInput {
   age: number;
   sex: "Male" | "Female";
   timeS: number;
+  /** Exact time. Separates runners who finished inside the same second. */
+  timeMs?: number;
   military: boolean;
 }
 
@@ -53,6 +55,9 @@ export interface IncentivePool {
 
 export interface ConsoleComputation {
   finishers: number;
+  /** Teams the field was split into, and whether the finisher count or the producer set it. */
+  teamCount: number;
+  teamCountMode: TeamCountMode;
   payoutFormat: PayoutFormat;
   /** Every prize on the list with the runner who won it (null = nobody finished in that spot). */
   prizes: PrizeMatch<AlgorithmEntry>[];
@@ -125,14 +130,14 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
   const femaleCount = rows.filter((r) => r.sex === "Female").length;
   const militaryCount = rows.filter((r) => r.military).length;
   const feeCents = d.entry_fee_cents_override ?? liveFeeCents;
-  const divisionCount = smallField ? 1 : Math.min(5, Math.max(1, d.division_count));
+  const divisionCount = smallField ? 1 : resolveTeamCount(d, finishers);
   const divisionLabels = [...DIVISION_NAMES.slice(0, divisionCount)];
   const femaleIncentiveDivisionCount = smallField ? 1 : (d.female_incentive_division_count ?? 1);
   const militaryIncentiveDivisionCount = smallField ? 1 : (d.military_incentive_division_count ?? 1);
 
   const entries = rows.map(
     (r) =>
-      new AlgorithmEntry(r.id, r.bib, r.first, r.last, r.age, r.sex, r.timeS, -1, "", fmtTime(r.timeS), r.military),
+      new AlgorithmEntry(r.id, r.bib, r.first, r.last, r.age, r.sex, r.timeS, -1, "", fmtTime(r.timeS), r.military, r.timeMs),
   );
   sortEntries(entries);
   const percentiles = { max_percentile: maxPercentile, min_percentile: minPercentile };
@@ -252,8 +257,40 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
 
     const prizes = matchPrizes(Array.isArray(d.prizes) ? d.prizes : [], main.winners);
 
+    const warnings = [...payout.warnings];
+    if (payoutFormat !== "prizes" && d.elite_division_carve_cents > 0 && d.elite_division_index >= divisionCount) {
+      warnings.push(
+        `The added team money was set for ${DIVISION_NAMES[d.elite_division_index]}, which this race doesn't have. It went to ${divisionLabels[divisionCount - 1]}.`,
+      );
+    }
+    for (const team of payout.divisions) {
+      if (team.placesPaidTotalCents > 0 && !main.winners.get(team.label)?.length) {
+        warnings.push(
+          `Nobody finished in ${team.label}, so its $${(team.placesPaidTotalCents / 100).toFixed(2)} isn't paid to anyone.`,
+        );
+      }
+    }
+    // An exact tie has no fair order, so point out the ones that decide a check or a prize.
+    const won = (e: AlgorithmEntry) =>
+      JSON.stringify([
+        e.payout,
+        e.incentivePayout1,
+        e.incentivePayout2,
+        e.incentivePayout3,
+        prizes.filter((p) => p.winner === e).map((p) => p.prize.id),
+      ]);
+    entries.forEach((e, i) => {
+      const prev = entries[i - 1];
+      if (!prev || prev.timeMs !== e.timeMs || won(prev) === won(e)) return;
+      warnings.push(
+        `${prev.firstName} ${prev.lastName} and ${e.firstName} ${e.lastName} have the exact same time (${e.timeRaw}) but don't win the same thing. Check who finished first and correct a time if needed.`,
+      );
+    });
+
     return {
       finishers,
+      teamCount: divisionCount,
+      teamCountMode: parseTeamCountMode(d.team_count_mode),
       payoutFormat,
       prizes,
       prizeCostCents: prizes.reduce((sum, p) => sum + (p.winner ? p.prize.cost_cents : 0), 0),
@@ -264,7 +301,7 @@ export function computeConsoleResults(params: ComputeParams): ConsoleComputation
       preAlgorithm: { low: preAlg.lowPercentileCutoff, high: preAlg.highPercentileCutoff },
       totalMainPaidCents,
       totalIncentivePaidCents,
-      warnings: payout.warnings,
+      warnings,
       entries,
       shootoutFundCents: payout.shootoutFundCents,
       shootoutFraction: Number(d.shootout_fraction ?? 0),
