@@ -11,7 +11,6 @@
     "lint": "eslint",
     "import-fake-entries": "node scripts/import-fake-entries.mjs",
     "algo:parity": "node scripts/algorithm-parity/run-parity.mjs",
-    "payout:check": "tsx scripts/payout-check/run.ts",
     "test-race:wipe": "node --use-system-ca --env-file=.env.local scripts/test-race/wipe-test-data.mjs",
     "test-race:seed": "node --use-system-ca --env-file=.env.local scripts/test-race/seed-runners.mjs",
     "test-race:checkin": "node --use-system-ca --env-file=.env.local scripts/test-race/check-in.mjs",

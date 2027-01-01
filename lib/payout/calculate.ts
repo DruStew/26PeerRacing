@@ -1,5 +1,4 @@
 import { entryCountToBracket } from "./bracket";
-import { estimateTeamSizes, placesForTeamSize, spreadForPlaces, topUpToEntryFee } from "./formats";
 import { PAYOUT_SCHEDULE } from "./schedule";
 import type {
   DivisionPayoutResult,
@@ -115,7 +114,9 @@ function splitIncentivePoolAcrossDivisions(
  */
 export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalculationResult {
   const warnings: string[] = [];
-  const payoutFormat = input.payoutFormat ?? "even";
+  const cashPayoutMode = input.cashPayoutMode === "guaranteed" ? "guaranteed" : "entry_based";
+  const guaranteedCashPayoutCents =
+    cashPayoutMode === "guaranteed" ? Math.max(0, Math.round(input.guaranteedCashPayoutCents ?? 0)) : 0;
 
   const processingFeeFraction = clamp(input.processingFeeFraction, 0, 1);
   const shootoutFraction = clamp(input.shootoutFraction ?? 0, 0, 1);
@@ -128,7 +129,7 @@ export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalcu
   const bracketUsed: PayoutBracketId =
     input.scheduleMode === "manual" && input.manualBracket
       ? input.manualBracket
-      : entryCountToBracket(input.entryCount);
+      : entryCountToBracket(input.scheduleBracketEntryCount ?? input.entryCount);
 
   const grossPotCents = Math.max(0, Math.round(input.entryCount * input.entryFeeCents));
   const processingFeeCents = Math.round(grossPotCents * processingFeeFraction);
@@ -138,32 +139,62 @@ export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalcu
   const shootoutFundCents = Math.round(netAfterProcessingCents * shootoutFraction);
   const netAfterShootoutCents = netAfterProcessingCents - shootoutFundCents;
 
-  const prHoldingCents = Math.round(netAfterShootoutCents * prHoldingFraction);
-  const racersPotCents = netAfterShootoutCents - prHoldingCents;
+  const reqFemale = Math.max(0, Math.round(input.femaleIncentiveFromRacersPotCents));
+  const reqMilitary = Math.max(0, Math.round(input.militaryIncentiveFromRacersPotCents));
+  let prHoldingCents: number;
+  let racersPotCents: number;
+  let femaleAlloc: number;
+  let militaryAlloc: number;
+  let trueAdded: number;
+  let contestantPoolLedgerCents: number;
+  let contestantPoolCents: number;
+  let companyFundedCashShortfallCents = 0;
 
-  // A prizes-only race pays no cash at all, incentive pools included.
-  const paysCash = payoutFormat !== "prizes";
-  const reqFemale = paysCash ? Math.max(0, Math.round(input.femaleIncentiveFromRacersPotCents)) : 0;
-  const reqMilitary = paysCash ? Math.max(0, Math.round(input.militaryIncentiveFromRacersPotCents)) : 0;
-  /** Funded from racers pot for incentive splits (female first, then military). */
-  const femaleAlloc = Math.min(reqFemale, racersPotCents);
-  const militaryAlloc = Math.min(reqMilitary, racersPotCents - femaleAlloc);
+  if (cashPayoutMode === "guaranteed") {
+    companyFundedCashShortfallCents = Math.max(0, guaranteedCashPayoutCents - netAfterShootoutCents);
+    prHoldingCents = Math.max(0, netAfterShootoutCents - guaranteedCashPayoutCents);
+    racersPotCents = Math.min(netAfterShootoutCents, guaranteedCashPayoutCents);
+    femaleAlloc = Math.min(reqFemale, guaranteedCashPayoutCents);
+    militaryAlloc = Math.min(reqMilitary, guaranteedCashPayoutCents - femaleAlloc);
+    trueAdded = 0;
+    contestantPoolLedgerCents = guaranteedCashPayoutCents - reqFemale - reqMilitary;
+    contestantPoolCents = guaranteedCashPayoutCents - femaleAlloc - militaryAlloc;
+    if (reqFemale + reqMilitary > guaranteedCashPayoutCents) {
+      warnings.push(
+        "Planned female + military incentives exceed the guaranteed cash purse — incentive payouts are clamped and nothing remains for main divisions.",
+      );
+    }
+    if (companyFundedCashShortfallCents > 0) {
+      warnings.push(
+        `The guaranteed cash purse exceeds modeled net entry revenue by $${(companyFundedCashShortfallCents / 100).toFixed(2)} — the company funds the shortfall.`,
+      );
+    }
+    if (input.trueAddedMoneyCents > 0) {
+      warnings.push("True added money is ignored in guaranteed mode because the guarantee is the complete cash purse.");
+    }
+  } else {
+    prHoldingCents = Math.round(netAfterShootoutCents * prHoldingFraction);
+    racersPotCents = netAfterShootoutCents - prHoldingCents;
+    /** Funded from racers pot for incentive splits (female first, then military). */
+    femaleAlloc = Math.min(reqFemale, racersPotCents);
+    militaryAlloc = Math.min(reqMilitary, racersPotCents - femaleAlloc);
+
+    if (reqFemale + reqMilitary > racersPotCents) {
+      warnings.push(
+        "Planned female + military incentives exceed the current racers pot — splits use funded amounts only; the ledger shows the gap.",
+      );
+    }
+
+    trueAdded = Math.max(0, Math.round(input.trueAddedMoneyCents));
+    /** Ledger using planned incentive amounts (may be negative). */
+    contestantPoolLedgerCents = racersPotCents - reqFemale - reqMilitary + trueAdded;
+    /** Funded pool for main-race splits (non-negative). */
+    contestantPoolCents = racersPotCents - femaleAlloc - militaryAlloc + trueAdded;
+  }
   const femaleIncentiveCents = femaleAlloc;
   const militaryIncentiveCents = militaryAlloc;
 
-  if (reqFemale + reqMilitary > racersPotCents) {
-    warnings.push(
-      "Planned female + military incentives exceed the current racers pot — splits use funded amounts only; the ledger shows the gap.",
-    );
-  }
-
-  const trueAdded = Math.max(0, Math.round(input.trueAddedMoneyCents));
-  /** Ledger using planned incentive amounts (may be negative). */
-  const contestantPoolLedgerCents = racersPotCents - reqFemale - reqMilitary + trueAdded;
-  /** Funded pool for main-race splits (non-negative). */
-  const contestantPoolCents = racersPotCents - femaleAlloc - militaryAlloc + trueAdded;
-
-  const carve = paysCash ? Math.max(0, Math.round(input.eliteDivisionCarveFromPoolCents)) : 0;
+  const carve = Math.max(0, Math.round(input.eliteDivisionCarveFromPoolCents));
   const poolAfterCarveLedgerCents = contestantPoolLedgerCents - carve;
   if (carve > contestantPoolCents) {
     warnings.push(
@@ -184,53 +215,30 @@ export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalcu
   const producerCents = Math.round(prHoldingCents * producerFractionOfPrHolding);
   const peerRacingOrgCents = prHoldingCents - producerCents;
 
-  const scheduleWeightSum = PAYOUT_SCHEDULE[bracketUsed]
-    .slice(0, placesToPay)
-    .reduce<number>((sum, w) => sum + (w ?? 0), 0);
-  if (payoutFormat === "even" && scheduleWeightSum <= 0) {
+  const column = PAYOUT_SCHEDULE[bracketUsed];
+  const rawForPlaces = column.slice(0, placesToPay).map((w) => (w == null ? 0 : w));
+  const weightSum = rawForPlaces.reduce((a, b) => a + b, 0);
+  if (weightSum <= 0) {
     warnings.push("No positive payout weights for this bracket and places-to-pay — check schedule.");
   }
 
   const divisions: DivisionPayoutResult[] = [];
   let totalContestantPayoutsCents = 0;
 
-  const teamSizes =
-    input.teamSizes?.length === divisionCount
-      ? input.teamSizes.map((n) => Math.max(0, Math.floor(n)))
-      : estimateTeamSizes(input.entryCount, divisionCount);
-
-  let teamPools: number[];
-  if (!paysCash) {
-    teamPools = new Array(divisionCount).fill(0);
-  } else if (payoutFormat === "team_size") {
-    // With no runners at all there is no share to follow, so any added money sits with the first team.
-    const hasRunners = teamSizes.some((n) => n > 0);
-    const weights = hasRunners ? teamSizes : teamSizes.map((_, i) => (i === 0 ? 1 : 0));
-    // An add-on aimed at a team nobody landed on goes back into the shared pool.
-    const addOn = weights[eliteIdx] > 0 ? effectiveCarve : 0;
-    teamPools = distributeCentsByWeights(contestantPoolCents - addOn, weights);
-    teamPools[eliteIdx] += addOn;
-  } else {
-    teamPools = new Array(divisionCount).fill(evenSharePerDivisionCents);
-    teamPools[eliteIdx] += effectiveCarve;
-    teamPools[divisionCount - 1] += remainderFromSplit;
-  }
-
   for (let i = 0; i < divisionCount; i++) {
-    const poolCents = teamPools[i];
+    let poolCents = evenSharePerDivisionCents;
+    if (i === eliteIdx) {
+      poolCents += effectiveCarve;
+    }
+    if (i === divisionCount - 1 && remainderFromSplit > 0) {
+      poolCents += remainderFromSplit;
+    }
 
-    // Even: every team follows the same schedule column. Team size: about a quarter of each team cashes.
-    const column =
-      payoutFormat === "team_size"
-        ? spreadForPlaces(placesForTeamSize(teamSizes[i]) || (poolCents > 0 ? 1 : 0))
-        : PAYOUT_SCHEDULE[bracketUsed];
-    const weightRow = Array.from({ length: placesToPay }, (_, p) => column[p] ?? 0);
-    const weightSum = weightRow.reduce((a, b) => a + b, 0);
-    const spread =
+    const weightRow = rawForPlaces.slice(0, placesToPay);
+    const amounts =
       weightSum > 0
         ? distributeCentsByWeights(poolCents, weightRow)
-        : new Array<number>(placesToPay).fill(0);
-    const amounts = input.entryFeeTopUp ? topUpToEntryFee(spread, input.entryFeeCents) : spread;
+        : new Array(placesToPay).fill(0);
 
     const places: PlacePayoutLine[] = [];
     for (let p = 0; p < placesToPay; p++) {
@@ -251,14 +259,13 @@ export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalcu
     divisions.push({
       index: i,
       label: defaultDivisionLabel(i, input.divisionLabels),
-      runnerCount: teamSizes[i],
       poolCents,
       places,
       placesPaidTotalCents,
     });
   }
 
-  if (paysCash && Math.abs(totalContestantPayoutsCents - contestantPoolCents) > divisionCount + 2) {
+  if (Math.abs(totalContestantPayoutsCents - contestantPoolCents) > divisionCount + 2) {
     warnings.push(
       "Rounding: total place payouts may differ from contestant pool by a few cents across divisions.",
     );
@@ -310,7 +317,9 @@ export function calculateEventPayout(input: PayoutCalculationInput): PayoutCalcu
       : [];
 
   return {
-    payoutFormat,
+    cashPayoutMode,
+    guaranteedCashPayoutCents,
+    companyFundedCashShortfallCents,
     bracketUsed,
     grossPotCents,
     processingFeeCents,
