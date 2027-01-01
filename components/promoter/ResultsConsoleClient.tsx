@@ -18,6 +18,10 @@ import {
   type FinisherInput,
 } from "@/lib/results-console/compute";
 import { formatMs } from "@/lib/results-import/parse";
+import { PAYOUT_FORMAT_NAMES } from "@/lib/payout/formats";
+import { PrizeWinnersPanel } from "@/components/promoter/PrizeWinnersPanel";
+import { matchPrizes } from "@/lib/prizes/match";
+import type { PrizeRule, PrizeSettings } from "@/lib/prizes/types";
 import type { DistancePayoutSettingsRow } from "@/lib/payout/types";
 import { DivisionBadge, DIVISION_COLORS } from "@/components/results/DivisionBadge";
 
@@ -57,6 +61,9 @@ export function ResultsConsoleClient({
 
   const [realFinishers, setRealFinishers] = useState<RealFinisher[]>([]);
   const [registeredEntryCount, setRegisteredEntryCount] = useState(0);
+  const [prizeSettings, setPrizeSettings] = useState<PrizeSettings | null>(null);
+  const [prizeRules, setPrizeRules] = useState<PrizeRule[]>([]);
+  const [checkedInEntryCount, setCheckedInEntryCount] = useState(0);
   const [importedRowCount, setImportedRowCount] = useState(0);
   const [resultsPublishedAt, setResultsPublishedAt] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(false);
@@ -80,11 +87,12 @@ export function ResultsConsoleClient({
       setPublishError(null);
     }
     try {
-      const [payoutRes, dataRes] = await Promise.all([
+      const [payoutRes, dataRes, prizeRes] = await Promise.all([
         fetch(`/api/promoter/events/${eventId}/payout?distanceId=${encodeURIComponent(selectedDistanceId)}`),
         fetch(`/api/promoter/events/${eventId}/results-data?distanceId=${encodeURIComponent(selectedDistanceId)}`, {
           cache: "no-store",
         }),
+        fetch(`/api/promoter/events/${eventId}/prizes?distanceId=${encodeURIComponent(selectedDistanceId)}`),
       ]);
       const payoutJson = (await payoutRes.json()) as {
         ok?: boolean;
@@ -93,6 +101,7 @@ export function ResultsConsoleClient({
         suggestedEntryCount?: number;
         suggestedFeeCents?: number;
         distance?: { label: string };
+        checkedInPaidCount?: number;
       };
       if (!payoutRes.ok || !payoutJson.ok) {
         setLoadError(payoutJson.error ?? "Could not load payout settings");
@@ -100,7 +109,21 @@ export function ResultsConsoleClient({
       }
       setSettings(payoutJson.settings ?? null);
       setLiveFeeCents(payoutJson.suggestedFeeCents ?? 0);
+      setCheckedInEntryCount(payoutJson.checkedInPaidCount ?? 0);
       if (payoutJson.distance?.label) setSelectedLabel(payoutJson.distance.label);
+
+      const prizeJson = (await prizeRes.json()) as {
+        ok?: boolean;
+        error?: string;
+        settings?: PrizeSettings | null;
+        rules?: PrizeRule[];
+      };
+      if (!prizeRes.ok || !prizeJson.ok) {
+        setLoadError(prizeJson.error ?? "Could not load prizes");
+        return;
+      }
+      setPrizeSettings(prizeJson.settings ?? null);
+      setPrizeRules(prizeJson.rules ?? []);
 
       const dataJson = (await dataRes.json()) as {
         ok?: boolean;
@@ -165,9 +188,13 @@ export function ResultsConsoleClient({
       settings,
       distanceId: selectedDistanceId,
       liveFeeCents,
-      registeredEntryCount,
+      registeredEntryCount: checkedInEntryCount,
       minPercentile,
       maxPercentile,
+      prizeCategories: {
+        female: prizeSettings?.female_prizes_enabled === true,
+        military: prizeSettings?.military_prizes_enabled === true,
+      },
     });
   }, [
     loading,
@@ -176,12 +203,13 @@ export function ResultsConsoleClient({
     settings,
     selectedDistanceId,
     liveFeeCents,
-    registeredEntryCount,
+    checkedInEntryCount,
     minPercentile,
     maxPercentile,
+    prizeSettings,
   ]);
 
-  async function publish(action: "publish" | "unpublish", forceUnpublish = false) {
+  async function publish(action: "publish" | "unpublish", forceUnpublish = false, forcePrizeRepublish = false) {
     setPublishing(true);
     setPublishError(null);
     setPublishNotice(null);
@@ -195,6 +223,7 @@ export function ResultsConsoleClient({
           min_percentile: minPercentile,
           max_percentile: maxPercentile,
           ...(forceUnpublish ? { force_unpublish: true } : {}),
+          ...(forcePrizeRepublish ? { force_prize_republish: true } : {}),
         }),
       });
       const json = (await res.json()) as {
@@ -215,6 +244,7 @@ export function ResultsConsoleClient({
           racersPaid?: number;
           walletCreditedCents?: number;
           promoterCreditedCents?: number;
+          prizeAwardsWritten?: number;
         };
       };
       if (!res.ok || !json.ok) {
@@ -227,6 +257,13 @@ export function ResultsConsoleClient({
             })
             .join(" · ");
           setPublishError(`${json.error ?? "Cannot unpublish."} ${detail}`);
+        } else if (
+          json.code === "completed_prizes_changed" &&
+          window.confirm(
+            `${json.error ?? "Completed prize records would change."}\n\nContinue only if you have verified the physical prizes already issued.`,
+          )
+        ) {
+          await publish(action, forceUnpublish, true);
         } else {
           setPublishError(json.error ?? `Error ${res.status}`);
         }
@@ -245,9 +282,13 @@ export function ResultsConsoleClient({
           s && (s.promoterCreditedCents ?? 0) > 0
             ? ` ${fmtUsd(s.promoterCreditedCents ?? 0)} in event earnings credited to your wallet.`
             : "";
+        const prizeNote =
+          s && (s.prizeAwardsWritten ?? 0) > 0
+            ? ` ${s.prizeAwardsWritten} physical prize${s.prizeAwardsWritten === 1 ? "" : "s"} assigned.`
+            : "";
         setPublishNotice(
           s
-            ? `Published — ${s.resultsWritten} results written, ${s.badgesAwarded} badges awarded.${walletNote}${promoterNote}`
+            ? `Published — ${s.resultsWritten} results written, ${s.badgesAwarded} badges awarded.${walletNote}${promoterNote}${prizeNote}`
             : "Published.",
         );
       } else {
@@ -505,6 +546,13 @@ export function ResultsConsoleClient({
               </div>
             </div>
 
+            <p className="mt-4 text-sm text-[#1E3A5F]/75">
+              Payout format:{" "}
+              <span className="font-semibold text-[#1E3A5F]">
+                {comp.paysCash ? PAYOUT_FORMAT_NAMES[comp.payoutFormat] : "Prizes Only"}
+              </span>
+            </p>
+
             <DivisionTimeline comp={comp} />
 
             {comp.warnings.length > 0 ? (
@@ -515,6 +563,19 @@ export function ResultsConsoleClient({
               </ul>
             ) : null}
           </section>
+
+          <PrizeWinnersPanel
+            matches={[
+              ...(prizeSettings?.main_prizes_enabled ? matchPrizes(prizeRules, "main", comp.main.winners) : []),
+              ...comp.incentives.flatMap((pool) =>
+                prizeSettings?.[`${pool.key}_prizes_enabled`]
+                  ? matchPrizes(prizeRules, pool.key, pool.result.winners)
+                  : [],
+              ),
+            ]}
+            raceLabel={selectedLabel}
+            prizesOnly={!comp.paysCash}
+          />
 
           {/* main divisions */}
           <section className="space-y-4">
@@ -613,7 +674,7 @@ export function ResultsConsoleClient({
                 </p>
                 <p className="mt-1 max-w-xl text-xs text-[#1E3A5F]/65">
                   {canRunAlgorithm
-                    ? "Publishing recomputes divisions and payouts on the server from the live finish times and your saved payout settings, writes the official results, and awards badges to each racer's trophy case."
+                    ? "Publishing recomputes divisions, cash payouts, and physical prize assignments on the server, writes the official results, and awards badges to each racer's trophy case."
                     : "Publish unlocks once at least one finisher has a time for this distance."}
                 </p>
                 {resultsPublishedAt ? (
@@ -642,7 +703,7 @@ export function ResultsConsoleClient({
                       window.confirm(
                         resultsPublishedAt
                           ? "Re-publish results for this distance? The current live results will be replaced."
-                          : "Publish results for this distance? Racers will see their division, place, payout, and badge.",
+                          : "Publish results for this distance? Racers will see their division, place, cash payout, prizes, and badge.",
                       )
                     ) {
                       void publish("publish");
