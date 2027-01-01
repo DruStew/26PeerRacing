@@ -30,6 +30,8 @@ export const TEAMS = [
   { name: 'Delta', n: 32, cols: [10, 8, 8, 6], c: '#ff8a1e', bg: '#4a2608' },
   { name: 'Echo', n: 15, cols: [5, 3, 2, 2, 1, 2], c: '#b43cff', bg: '#2f0d47' },
 ];
+/** Places on every team's podium. */
+export const PODIUM = 5;
 const NAVY = '#0b2236', ORANGE = '#f26822', TAU = Math.PI * 2;
 const TINT = ['#f4f8fc', '#c3d3e4', '#9db4cc', '#dfe9f3', '#7f9ab6'];
 const img: Record<string, HTMLImageElement> = {};
@@ -126,11 +128,11 @@ export const CHAPTERS = [
 const CAPS: [number, number, string, string][] = [
   [.3, 4.5, 'One start line. Every pace.', '100 runners go off together.'],
   [4.7, 8.1, 'Run your race.', 'Training run, all-out effort or struggle bus. It doesn\u2019t matter.'],
-  [8.3, 11.7, 'Alpha\u2019s podium fills first.', 'First three across the line. Everyone else is still racing for theirs.'],
+  [8.3, 11.7, 'Alpha\u2019s podium fills first.', 'First five across the line. Everyone else is still racing for theirs.'],
   [11.9, 18, 'Every finish time counts.', 'Each dot is one runner. Fastest on the left.'],
   [18.3, 21.9, 'Now the lines get drawn.', 'Bravo to Echo come from the whole field. No line to see, no way to sandbag.'],
   [22.1, 25.9, 'Five teams take shape.', 'You land with the runners who ran like you.'],
-  [26.1, 32.9, 'Five teams. Five podiums.', 'Every team crowns its own winners.'],
+  [26.1, 32.9, 'Five teams. Five podiums.', 'First to fifth on every team. That\u2019s 25 runners on a podium.'],
 ];
 
 export function draw(c: Ctx, PW: number, PH: number, t: number) {
@@ -161,8 +163,8 @@ export function draw(c: Ctx, PW: number, PH: number, t: number) {
   const dot = (f: Runner) => [hx + f.col * p + f.team * g, bot - f.row * p];
   const on = (i: number) => ss(19.9 + i * .75, 20.4 + i * .75, t);
   // Podium geometry
-  const PS = land ? 1 : .95, pw = 78 * PS, pc = TEAMS.map((_, i) => land ? [W / 2 + (i - 2) * 292, 610] : [i < 3 ? W / 2 + (i - 1) * 285 : W / 2 + (i - 3.5) * 300, i < 3 ? H * .47 : H * .85]);
-  const blk = [[0, 104], [-1, 70], [1, 48]];
+  const PS = land ? 1 : .95, pw = land ? 55 : 53, pc = TEAMS.map((_, i) => land ? [W / 2 + (i - 2) * 292, 610] : [i < 3 ? W / 2 + (i - 1) * 285 : W / 2 + (i - 3.5) * 300, i < 3 ? H * .47 : H * .85]);
+  const blk = [[0, 120], [-1, 98], [1, 78], [-2, 59], [2, 42]]; // 4 2 1 3 5, left to right
   const spot = (f: Runner) => { const [cx, cy] = pc[f.team], [s, h] = blk[f.place - 1]; return [cx + s * pw, cy - h * PS]; };
 
   const fade = 1 - you;
@@ -170,7 +172,7 @@ export function draw(c: Ctx, PW: number, PH: number, t: number) {
     TEAMS.forEach((T, i) => { const [cx, cy] = pc[i], r = pop(26.4 + i * .18, 27.1 + i * .18, t);
       blk.forEach(([s, h], j) => { const hh = h * PS * cl(r); c.fillStyle = T.c; c.fillRect(cx + s * pw - pw / 2 + 1, cy - hh, pw - 2, hh);
         c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(cx + s * pw - pw / 2 + 1, cy - hh, pw - 2, 7);
-        if (r > .8) text(String(j + 1), cx + s * pw, cy - 12, 34, '#0b1a2c', { a: 'center' }); });
+        if (r > .8) text(String(j + 1), cx + s * pw, cy - 11, 30, '#0b1a2c', { a: 'center' }); });
       badge(i, cx, cy + (land ? 104 : 92), (land ? 200 : 180) * r); });
     c.globalAlpha = 1; }
 
@@ -178,7 +180,7 @@ export function draw(c: Ctx, PW: number, PH: number, t: number) {
   if (fade > 0) for (const f of ORDER) {
     const me = f.i === YOU, T = TEAMS[f.team], sx = mix(me ? x0 - 34 : 28, x0 - (me ? 34 : 24), me ? 1 : f.sx), gy = mix(ry0, ry1, f.lane), go = 2.7;
     const run = cl((t - go) / (f.tf - go)), fh = mix(54, 78, f.lane) * (me ? 1.25 : 1), fly = ss(f.tf, f.tf + .75, t), [dx, dy] = dot(f);
-    const winner = f.place < 4;
+    const winner = f.place <= PODIUM;
     if (fly < 1) { const x = mix(sx, x1 + 20, run), stand = 1 - ss(go - .1, go + .25, t), effort = mix(1.08, .62, f.col / 20);
       c.globalAlpha = 1 - ss(0, .55, fly);
       figure(c, x + fly * 26, gy, fh * (1 - .5 * fly), t * mix(9.4, 7.6, f.col / 20) + f.off, me ? ORANGE : TINT[Math.floor(rnd(f.i + 11) * 5)], { stand, effort, build: mix(.9, 1.3, rnd(f.i + 61)), hair: rnd(f.i + 71) > .55 });
@@ -187,11 +189,11 @@ export function draw(c: Ctx, PW: number, PH: number, t: number) {
     if (fly > 0) { let x = mix(x1 + 30, dx, fly), y = mix(gy - 30, dy, fly) - Math.sin(fly * Math.PI) * 40, a = ss(.1, .6, fly) * fade;
       const r = p * .39;
       if (pod > 0) { if (winner) { const [qx, qy] = spot(f), z = ss(26.2 + f.team * .1, 27.4 + f.team * .1, t); x = mix(x, qx, z); y = mix(y, qy - 50, z) - Math.sin(z * Math.PI) * 60; a *= 1 - ss(.75, 1, z);
-          if (z > .7) { c.globalAlpha = ss(.7, 1, z) * fade; figure(c, qx, qy, 128 * PS, 0, me ? '#fff' : T.c, { stand: 1, cheer: ss(27.4, 28, t) * (1 - .05 * Math.sin(t * 7 + f.i)), build: 1.05 });
-            if (me) text('You', qx + 6, qy - 150 * PS, 30, '#fff', { a: 'center' }); } }
+          if (z > .7) { c.globalAlpha = ss(.7, 1, z) * fade; figure(c, qx, qy, 116 * PS, 0, me ? '#fff' : T.c, { stand: 1, cheer: ss(27.4, 28, t) * (1 - .05 * Math.sin(t * 7 + f.i)), build: 1.05 });
+            if (me) text('You', qx + 6, qy - 138 * PS, 30, '#fff', { a: 'center' }); } }
         else a *= 1 - pod; }
       if (a > .01) { c.globalAlpha = a; c.fillStyle = me ? ORANGE : '#dce7f2'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-        const z = f.i < 3 ? ss(f.tf + .7, f.tf + 1.1, t) : on(f.team); if (z > 0) { c.globalAlpha = a * z; c.fillStyle = T.c; c.beginPath(); c.arc(x, y, r * (1 + .5 * Math.sin(z * Math.PI)), 0, TAU); c.fill(); }
+        const z = f.i < PODIUM ? ss(f.tf + .7, f.tf + 1.1, t) : on(f.team); if (z > 0) { c.globalAlpha = a * z; c.fillStyle = T.c; c.beginPath(); c.arc(x, y, r * (1 + .5 * Math.sin(z * Math.PI)), 0, TAU); c.fill(); }
         if (z > 0 && winner) { c.globalAlpha = a * z; text(String(f.place), x, y + p * .2, p * .56, '#0b1a2c', { a: 'center' }); }
         if (me && fly === 1) { c.globalAlpha = a; c.strokeStyle = '#fff'; c.lineWidth = p * .16; c.beginPath(); c.arc(x, y, r * 1.12, 0, TAU); c.stroke();
           if (pod < .2) { // leader runs between the columns, so it never crosses another runner's dot
