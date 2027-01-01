@@ -19,10 +19,12 @@ async function loadField(service: SupabaseClient, distanceId: string): Promise<S
     overall_rank: number | null;
     division: string | null;
     division_place: number | null;
+    female_incentive_place: number | null;
+    military_incentive_place: number | null;
   }>((from, to) =>
     service
       .from("results")
-      .select("id,first_name,last_name,finish_time_ms,overall_rank,division,division_place")
+      .select("id,first_name,last_name,finish_time_ms,overall_rank,division,division_place,female_incentive_place,military_incentive_place")
       .eq("distance_id", distanceId)
       .eq("published", true)
       .order("overall_rank", { ascending: true })
@@ -38,6 +40,8 @@ async function loadField(service: SupabaseClient, distanceId: string): Promise<S
     overallRank: row.overall_rank,
     team: row.division,
     teamPlace: row.division_place,
+    inFemalePool: row.female_incentive_place != null,
+    inMilitaryPool: row.military_incentive_place != null,
   }));
 }
 

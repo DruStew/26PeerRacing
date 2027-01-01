@@ -30,6 +30,8 @@ export function sampleStory(): ResultStory {
         overallRank: field.length + 1,
         team: t.team,
         teamPlace: i + 1,
+        inFemalePool: field.length % 2 === 0,
+        inMilitaryPool: field.length % 7 === 0,
       });
     }
   }
@@ -51,11 +53,11 @@ export function sampleStory(): ResultStory {
       division: you.team,
       divisionPlace: you.teamPlace,
       payoutCents: 20_000,
-      femaleIncentiveDivision: null,
-      femaleIncentivePlace: null,
+      femaleIncentiveDivision: "Alpha",
+      femaleIncentivePlace: 15,
       femaleIncentivePayoutCents: 0,
-      militaryIncentiveDivision: null,
-      militaryIncentivePlace: null,
+      militaryIncentiveDivision: "Alpha",
+      militaryIncentivePlace: 5,
       militaryIncentivePayoutCents: 0,
       prizes: [
         {

@@ -12,11 +12,16 @@ export type StoryRunner = {
   overallRank: number | null;
   team: string | null;
   teamPlace: number | null;
+  /** In the race's female or military incentive, when it has one. */
+  inFemalePool?: boolean;
+  inMilitaryPool?: boolean;
 };
 
 export type FieldChart = {
   /** Left to right, fastest first. `dots` is the column's height. */
-  columns: { team: string; dots: number; hasYou: boolean }[];
+  columns: { team: string; dots: number }[];
+  /** Your dot: `dot` counts up from the bottom of the column, which fills in finish order. */
+  you: { column: number; dot: number; place: number | null } | null;
   teams: { team: string; runners: number }[];
   /** How many runners one dot stands for (1 until the field gets very big). */
   runnersPerDot: number;
@@ -45,7 +50,7 @@ export const fullName = (r: { firstName: string; lastName: string }) =>
 function groupByTeam(field: StoryRunner[]): [string, TimedRunner[]][] {
   const timed = field
     .filter((r): r is TimedRunner => r.team != null && r.finishTimeMs != null)
-    .sort((a, b) => a.finishTimeMs - b.finishTimeMs);
+    .sort((a, b) => a.finishTimeMs - b.finishTimeMs || (a.teamPlace ?? 0) - (b.teamPlace ?? 0));
   const teams = new Map<string, TimedRunner[]>();
   for (const r of timed) {
     const runners = teams.get(r.team);
@@ -58,7 +63,7 @@ function groupByTeam(field: StoryRunner[]): [string, TimedRunner[]][] {
 export function buildFieldChart(field: StoryRunner[], yourId: string): FieldChart {
   const teams = groupByTeam(field);
   const times = teams.flatMap(([, rs]) => rs.map((r) => r.finishTimeMs)).sort((a, b) => a - b);
-  if (times.length === 0) return { columns: [], teams: [], runnersPerDot: 1 };
+  if (times.length === 0) return { columns: [], you: null, teams: [], runnersPerDot: 1 };
 
   // Size columns off the middle 96% of the field so one very long finish can't flatten the shape.
   const lo = times[Math.floor((times.length - 1) * 0.02)];
@@ -67,27 +72,37 @@ export function buildFieldChart(field: StoryRunner[], yourId: string): FieldChar
   const width = Math.max(1, (hi - lo) / target);
   const clamp = (t: number) => Math.min(hi, Math.max(lo, t));
 
-  const raw: { team: string; runners: number; hasYou: boolean }[] = [];
+  const raw: { team: string; runners: number }[] = [];
+  let you: { column: number; ahead: number; place: number | null } | null = null;
   for (const [team, runners] of teams) {
     const start = clamp(runners[0].finishTimeMs);
     const end = clamp(runners[runners.length - 1].finishTimeMs);
     const count = Math.max(1, Math.round((end - start) / width));
     const step = Math.max(1, (end - start) / count);
-    const cols = Array.from({ length: count }, () => ({ team, runners: 0, hasYou: false }));
+    const cols = Array.from({ length: count }, () => ({ team, runners: 0 }));
     for (const r of runners) {
-      const col = cols[Math.min(count - 1, Math.floor((clamp(r.finishTimeMs) - start) / step))];
-      col.runners += 1;
-      if (r.id === yourId) col.hasYou = true;
+      const at = Math.min(count - 1, Math.floor((clamp(r.finishTimeMs) - start) / step));
+      if (r.id === yourId) you = { column: raw.length + at, ahead: cols[at].runners, place: r.teamPlace };
+      cols[at].runners += 1;
     }
     raw.push(...cols);
   }
 
   const runnersPerDot = Math.max(1, Math.ceil(Math.max(...raw.map((c) => c.runners)) / MAX_COLUMN_DOTS));
   return {
-    columns: raw.map((c) => ({ team: c.team, dots: Math.ceil(c.runners / runnersPerDot), hasYou: c.hasYou })),
+    columns: raw.map((c) => ({ team: c.team, dots: Math.ceil(c.runners / runnersPerDot) })),
+    you: you && { column: you.column, dot: Math.floor(you.ahead / runnersPerDot), place: you.place },
     teams: teams.map(([team, runners]) => ({ team, runners: runners.length })),
     runnersPerDot,
   };
+}
+
+/** Your place among one group of finishers, such as everyone in the female incentive. Null if you aren't in it. */
+export function placeWithin(group: StoryRunner[], yourId: string): { place: number; of: number } | null {
+  const you = group.find((r) => r.id === yourId);
+  if (you?.overallRank == null) return null;
+  const yourRank = you.overallRank;
+  return { place: 1 + group.filter((r) => r.overallRank != null && r.overallRank < yourRank).length, of: group.length };
 }
 
 /** You and the closest finishers on your team: up to `size` runners, two ahead where possible. */

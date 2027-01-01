@@ -9,7 +9,8 @@ export type ResultStory = {
   timeText: string;
   /** "10:14" a mile, when the distance is known. */
   paceText: string | null;
-  overallPlaceText: string | null;
+  /** Overall first, then female and military when the race has those incentives and the runner is in them. */
+  places: { label: string; placeText: string; ofText: string }[];
   finishers: number;
   team: string | null;
   teamPlace: number | null;

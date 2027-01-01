@@ -18,10 +18,6 @@ export function ResultPage({ story: s }: { story: ResultStory }) {
   const stats = [
     { value: s.timeText, label: "Time" },
     s.paceText ? { value: s.paceText, label: "Per mile" } : null,
-    s.teamPlace && s.teamSize > 0
-      ? { value: `${s.teamPlace} of ${s.teamSize}`, label: "On your team" }
-      : null,
-    !s.paceText && s.overallPlaceText ? { value: s.overallPlaceText, label: "Overall" } : null,
   ].filter((x) => x != null);
 
   return (
@@ -38,6 +34,11 @@ export function ResultPage({ story: s }: { story: ResultStory }) {
                 <>
                   <span className="block text-7xl font-bold leading-none sm:text-8xl">{s.teamPlaceText}</span>
                   <span className="mt-2 block text-3xl font-semibold leading-tight">on Team {s.team}</span>
+                  {s.teamSize > 1 ? (
+                    <span className="mt-1 block font-sans text-base" style={{ color: theme.soft }}>
+                      of {s.teamSize} on the team
+                    </span>
+                  ) : null}
                 </>
               ) : (
                 <span className="block text-4xl font-semibold leading-tight">You ran your race.</span>
@@ -49,7 +50,22 @@ export function ResultPage({ story: s }: { story: ResultStory }) {
               </span>
             ) : null}
           </div>
-          <dl className="mt-7 flex flex-wrap justify-between gap-x-6 gap-y-3">
+          {s.places.length > 0 ? (
+            <dl className="mt-7 grid auto-cols-fr grid-flow-col gap-x-3 border-t border-white/20 pt-5">
+              {s.places.map((p) => (
+                <div key={p.label}>
+                  <dt className="text-sm" style={{ color: theme.soft }}>
+                    {p.label}
+                  </dt>
+                  <dd>
+                    <span className="font-display block text-3xl font-semibold tabular-nums sm:text-4xl">{p.placeText}</span>
+                    <span className="block text-sm tabular-nums">{p.ofText}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3 border-t border-white/20 pt-5">
             {stats.map((x) => (
               <div key={x.label} className="flex flex-col-reverse">
                 <dt className="text-sm" style={{ color: theme.soft }}>
@@ -91,7 +107,6 @@ export function ResultPage({ story: s }: { story: ResultStory }) {
           <FieldDots chart={s.chart} team={s.team} />
           <p className="mt-3 text-sm text-[#1E3A5F]/75">
             {s.finishers} finishers, fastest on the left.
-            {s.overallPlaceText ? ` You were ${s.overallPlaceText} overall.` : ""}
           </p>
         </Section>
       ) : null}

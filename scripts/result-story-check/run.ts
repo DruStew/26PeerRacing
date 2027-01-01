@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 
-import { buildChampions, buildFieldChart, buildRivals, formatGap, type StoryRunner } from "../../lib/result-story/build";
+import { buildChampions, buildFieldChart, buildRivals, formatGap, placeWithin, type StoryRunner } from "../../lib/result-story/build";
 import { milesFromLabel, pacePerMile } from "../../lib/result-story/pace";
 import { sampleStory } from "../../lib/result-story/sample";
 
@@ -47,8 +47,13 @@ for (const n of [1, 2, 5, 6, 40, 100, 400, 3000]) {
   for (const you of [field[0], field[Math.floor(n / 2)], field[n - 1]]) {
     const chart = buildFieldChart(field, you.id);
     assert.equal(chart.teams.reduce((s, t) => s + t.runners, 0), n);
-    assert.equal(chart.columns.filter((c) => c.hasYou).length, 1, "you appear once");
-    assert.equal(chart.columns.find((c) => c.hasYou)!.team, you.team, "you sit on your own team");
+    const at = chart.you!;
+    assert.equal(chart.columns[at.column].team, you.team, "you sit on your own team");
+    assert.ok(at.dot < chart.columns[at.column].dots, "your dot is in the chart");
+    if (chart.runnersPerDot === 1) {
+      const before = chart.columns.slice(0, at.column).filter((c) => c.team === you.team);
+      assert.equal(before.reduce((s, c) => s + c.dots, 0) + at.dot + 1, you.teamPlace, "your dot is your team place");
+    }
     assert.ok(Math.max(...chart.columns.map((c) => c.dots)) <= 40);
     if (chart.runnersPerDot === 1) assert.equal(chart.columns.reduce((s, c) => s + c.dots, 0), n, "a dot per runner");
 
@@ -66,5 +71,10 @@ assert.equal(story.teamPlaceText, "3rd");
 assert.equal(story.teamSize, 27);
 assert.deepEqual(story.rivals.map((r) => r.place), [1, 2, 3, 4, 5]);
 assert.equal(story.champions.length, 5);
+assert.deepEqual(
+  story.places.map((p) => `${p.placeText} ${p.label} ${p.ofText}`),
+  ["29th Overall of 100 finishers", "15th Female of 50", "5th Military of 15"],
+);
+assert.equal(placeWithin(makeField(10), "not there"), null);
 
 console.log("Result page and team reveal checks passed.");

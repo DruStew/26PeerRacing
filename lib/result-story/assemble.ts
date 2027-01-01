@@ -1,7 +1,7 @@
 import { formatCalendarDate } from "@/lib/format-calendar-date";
 import { ordinal } from "@/lib/ordinal";
 import { formatFinishTime, formatUsd } from "@/lib/result-format";
-import { buildChampions, buildFieldChart, buildRivals, type StoryRunner } from "@/lib/result-story/build";
+import { buildChampions, buildFieldChart, buildRivals, placeWithin, type StoryRunner } from "@/lib/result-story/build";
 import { pacePerMile } from "@/lib/result-story/pace";
 import type { ResultStory } from "@/lib/result-story/types";
 import type { RacerResult } from "@/lib/results-racer";
@@ -19,21 +19,40 @@ export function assembleResultStory(args: {
   const finishers = field.length;
   const teamSize = r.division ? field.filter((f) => f.team === r.division).length : 0;
 
+  const female = placeWithin(field.filter((f) => f.inFemalePool), r.id);
+  const military = placeWithin(field.filter((f) => f.inMilitaryPool), r.id);
+  const places = [
+    r.overallRank
+      ? { label: "Overall", placeText: ordinal(r.overallRank), ofText: `of ${finishers} ${finishers === 1 ? "finisher" : "finishers"}` }
+      : null,
+    female ? { label: "Female", placeText: ordinal(female.place), ofText: `of ${female.of}` } : null,
+    military ? { label: "Military", placeText: ordinal(military.place), ofText: `of ${military.of}` } : null,
+  ].filter((p) => p != null);
+  // A producer can split an incentive into teams too. Then the check was won on a team, not across the pool.
+  const incentiveWin = (pool: string, across: number | undefined, team: string | null, place: number | null) =>
+    `${pool} incentive, ${team && across !== place ? `${team} ` : ""}${ordinal(place)}`;
+
   const money = [
     r.payoutCents > 0 && r.division
       ? { label: `Team ${r.division}, ${ordinal(r.divisionPlace)}`, cents: r.payoutCents }
       : null,
     r.femaleIncentivePayoutCents > 0
-      ? { label: `Female incentive, ${ordinal(r.femaleIncentivePlace)}`, cents: r.femaleIncentivePayoutCents }
+      ? {
+          label: incentiveWin("Female", female?.place, r.femaleIncentiveDivision, r.femaleIncentivePlace),
+          cents: r.femaleIncentivePayoutCents,
+        }
       : null,
     r.militaryIncentivePayoutCents > 0
-      ? { label: `Military incentive, ${ordinal(r.militaryIncentivePlace)}`, cents: r.militaryIncentivePayoutCents }
+      ? {
+          label: incentiveWin("Military", military?.place, r.militaryIncentiveDivision, r.militaryIncentivePlace),
+          cents: r.militaryIncentivePayoutCents,
+        }
       : null,
   ].filter((m) => m != null);
   const totalWon = money.reduce((s, m) => s + m.cents, 0);
   const totalWonText = totalWon > 0 ? formatUsd(totalWon) : null;
 
-  const poolText = (place: number | null, pool: string, cents: number) =>
+  const poolText = (place: number | undefined, pool: string, cents: number) =>
     place == null ? null : `${ordinal(place).toUpperCase()} ${pool} POOL${cents > 0 ? ` · ${formatUsd(cents)}` : ""}`;
 
   return {
@@ -44,7 +63,7 @@ export function assembleResultStory(args: {
       .join(" · "),
     timeText: formatFinishTime(r.finishTimeMs),
     paceText: pacePerMile(r.finishTimeMs, r.distanceLabel),
-    overallPlaceText: r.overallRank ? ordinal(r.overallRank) : null,
+    places,
     finishers,
     team: r.division,
     teamPlace: r.divisionPlace,
@@ -69,8 +88,8 @@ export function assembleResultStory(args: {
         r.overallRank != null
           ? `${ordinal(r.overallRank).toUpperCase()}${finishers > 0 ? ` OF ${finishers}` : ""} OVERALL`
           : null,
-      femalePoolText: poolText(r.femaleIncentivePlace, "FEMALE", r.femaleIncentivePayoutCents),
-      militaryPoolText: poolText(r.militaryIncentivePlace, "MILITARY", r.militaryIncentivePayoutCents),
+      femalePoolText: poolText(female?.place, "FEMALE", r.femaleIncentivePayoutCents),
+      militaryPoolText: poolText(military?.place, "MILITARY", r.militaryIncentivePayoutCents),
       moneyLines:
         r.payoutCents > 0 && r.division
           ? [{ label: `TEAM ${r.division.toUpperCase()}`, amountText: formatUsd(r.payoutCents) }]
